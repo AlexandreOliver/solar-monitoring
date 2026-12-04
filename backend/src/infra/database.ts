@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 
-const dbPath = path.resolve(__dirname, '..', 'solar_monitoring.db');
+const dbPath = path.resolve(__dirname, '..', '..', 'solar_monitoring.db');
 export const db = new Database(dbPath);
 
 db.pragma('journal_mode = WAL');
@@ -68,11 +68,11 @@ export function initDatabase() {
       [anaId, '2026-12-03', 'Dia 1', 22.0, 17.5, 'Verificar possível sombreamento vespertino']
     ];
 
-    const tx = db.transaction(() => {
-      for (const r of seedReadings) {
-        insertReading.run(...r);
+    const transaction = db.transaction(() => {
+      for (const reading of seedReadings) {
+        insertReading.run(...reading);
       }
     });
-    tx();
+    transaction();
   }
 }

@@ -8,8 +8,12 @@ Aplicação web inicial para monitoramento pós-venda de usinas solares fotovolt
 solar-monitoring-app/
 ├── backend/
 │   ├── src/
-│   │   ├── database.ts     # Conexão SQLite (better-sqlite3), schema e seed inicial
-│   │   └── server.ts       # API REST Express + TypeScript
+│   │   ├── controllers/    # Adaptadores HTTP de clientes e leituras
+│   │   ├── domain/         # Regras de eficiência, etapas, datas e resumos
+│   │   ├── infra/          # SQLite e repositórios de persistência
+│   │   ├── routes/         # Rotas Express por recurso
+│   │   ├── app.ts          # Configuração do Express e composição das rotas
+│   │   └── server.ts       # Inicialização do banco e servidor HTTP
 │   ├── package.json
 │   └── tsconfig.json
 ├── frontend/
@@ -24,6 +28,8 @@ solar-monitoring-app/
 │   │   └── index.css
 │   ├── index.html
 │   ├── package.json
+│   ├── postcss.config.cjs
+│   ├── tailwind.config.cjs
 │   ├── tsconfig.json
 │   └── vite.config.ts
 └── README.md

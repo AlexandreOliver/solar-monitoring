@@ -127,8 +127,10 @@ Validações de cadastro/leitura retornam status HTTP `400` para dados inválido
 ## 7. Arquitetura e pontos de entrada
 
 - Frontend: React + TypeScript + Vite. `frontend/src/App.tsx` coordena abas, estado e chamadas HTTP; `frontend/src/components/` implementa cada tela.
-- Backend: Express + TypeScript. `backend/src/server.ts` contém as rotas REST e os cálculos de apresentação/regra de negócio.
-- Persistência: SQLite com `better-sqlite3`; schema e dados de demonstração ficam em `backend/src/database.ts`.
+- Backend: Express + TypeScript. `backend/src/app.ts` configura o Express; `backend/src/server.ts` inicializa o banco e inicia o servidor.
+- Rotas HTTP: `backend/src/routes/`; adaptadores de requisição/resposta: `backend/src/controllers/`.
+- Regras de domínio e cálculos de eficiência, prazos e resumo: `backend/src/domain/monitoring.ts`.
+- Persistência: SQLite com `better-sqlite3`; conexão, schema e dados de demonstração ficam em `backend/src/infra/database.ts`, e consultas SQL ficam em `backend/src/infra/repositories/`.
 - Tipos compartilhados pelo frontend: `frontend/src/types.ts`. O backend define seus tipos localmente; não há contrato compartilhado ou geração automática de cliente API.
 - No modo desenvolvimento, `frontend/vite.config.ts` encaminha `/api` para `http://localhost:4000`.
 

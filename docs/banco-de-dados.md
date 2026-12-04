@@ -2,7 +2,7 @@
 
 ## 1. Visão geral
 
-O backend usa SQLite por meio da biblioteca `better-sqlite3`. O arquivo do banco é `backend/solar_monitoring.db`, criado e inicializado quando o backend inicia. A conexão e a definição do schema estão em `backend/src/database.ts`.
+O backend usa SQLite por meio da biblioteca `better-sqlite3`. O arquivo do banco é `backend/solar_monitoring.db`, criado e inicializado quando o backend inicia. A conexão e a definição do schema estão em `backend/src/infra/database.ts`.
 
 O banco possui duas tabelas: `clients` (clientes/usinas) e `readings` (leituras de geração). Eficiência, status, médias, contagem de dias e datas dos marcos não são armazenados: são calculados pela API a partir dos dados persistidos.
 
