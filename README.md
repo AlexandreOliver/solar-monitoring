@@ -1,6 +1,6 @@
 # Monitoramento Solar Fotovoltaico — Aplicação Web (React + Express + TypeScript + SQLite)
 
-Aplicação web inicial para monitoramento pós-venda de usinas solares fotovoltaicas (ciclo inicial de **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**), com cálculo automático de eficiência, detecção de alertas, agenda de prazos por cliente e painel individual focado em exceções.
+Aplicação web para monitoramento pós-venda de projetos solares (ciclo inicial de **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**). O modelo acompanha **Cliente → Planta/Projeto → Inversor → Leituras**, calculando eficiência e alertas por inversor.
 
 ## Estrutura do Projeto
 
@@ -8,7 +8,7 @@ Aplicação web inicial para monitoramento pós-venda de usinas solares fotovolt
 solar-monitoring-app/
 ├── backend/
 │   ├── src/
-│   │   ├── controllers/    # Adaptadores HTTP de clientes e leituras
+│   │   ├── controllers/    # Adaptadores HTTP por recurso
 │   │   ├── domain/         # Regras de eficiência, etapas, datas e resumos
 │   │   ├── infra/          # SQLite e repositórios de persistência
 │   │   ├── routes/         # Rotas Express por recurso
@@ -19,9 +19,9 @@ solar-monitoring-app/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── DashboardTab.tsx     # KPIs de exceção, desempenho por cliente e distribuição
-│   │   │   ├── ReadingsTab.tsx      # Registro tabular de leituras + filtros + alertas
-│   │   │   └── SchedulesTab.tsx     # Cadastro de clientes, prazos e checklist automático
+│   │   │   ├── DashboardTab.tsx     # KPIs e desempenho individual por inversor
+│   │   │   ├── ReadingsTab.tsx      # Registro de leituras por inversor ativo
+│   │   │   └── SchedulesTab.tsx     # Clientes, plantas, inversores e ativação
 │   │   ├── types.ts
 │   │   ├── App.tsx
 │   │   ├── main.tsx
@@ -43,7 +43,9 @@ cd backend
 npm install
 npm run dev
 ```
-O servidor iniciará em `http://localhost:4000` e criará automaticamente o arquivo `solar_monitoring.db` com dados iniciais de exemplo.
+O servidor iniciará em `http://localhost:4000` e, numa instalação nova, criará `backend/solar_monitoring.db` com dados fictícios de exemplo.
+
+Para apontar para outro arquivo de banco, configure `SOLAR_MONITORING_DB_PATH`. Bases legadas do protótipo não são apagadas automaticamente: veja a seção de transição segura em [docs/banco-de-dados.md](docs/banco-de-dados.md) antes de autorizar o reset de uma base que contenha somente dados demonstrativos.
 
 ### 2. Frontend (React + Vite + TypeScript)
 Em outro terminal:
@@ -56,7 +58,7 @@ Acesse `http://localhost:5173` no navegador.
 
 ## Documentação funcional
 
-Consulte [docs/funcionalidades.md](docs/funcionalidades.md) para entender as telas, regras de negócio, API e pontos de atenção para uma futura integração com ERP. Para o esquema e o armazenamento, consulte [docs/banco-de-dados.md](docs/banco-de-dados.md).
+Consulte [docs/funcionalidades.md](docs/funcionalidades.md) para entender as telas, regras de negócio, API e pontos de atenção para uma futura integração com ERP. Para o esquema, relacionamentos, seed e migração segura, consulte [docs/banco-de-dados.md](docs/banco-de-dados.md). As decisões de domínio estão em [docs/modelagem-clientes-plantas-inversores.md](docs/modelagem-clientes-plantas-inversores.md).
 
 ## Desenvolvimento assistido por IA
 

@@ -1,41 +1,33 @@
 import { db } from '../database';
-import { ClientRecord, ClientReadingRecord } from '../../domain/monitoring';
+import { ClientRecord } from '../../domain/monitoring';
 
 export function findAllClients(): ClientRecord[] {
   return db.prepare(`
-    SELECT id, name, sale_date, capacity_kwp, activation_date, inverter_model, notes, created_at
+    SELECT id, name, document_type, document_number, created_at
     FROM clients
-    ORDER BY name ASC
+    ORDER BY name COLLATE NOCASE ASC
   `).all() as ClientRecord[];
 }
 
-export function findReadingsForClientSummaries(): ClientReadingRecord[] {
+export function findClientById(id: number): ClientRecord | undefined {
   return db.prepare(`
-    SELECT id, client_id, reading_date, stage, expected_kwh, actual_kwh
-    FROM readings
-  `).all() as ClientReadingRecord[];
+    SELECT id, name, document_type, document_number, created_at
+    FROM clients WHERE id = ?
+  `).get(id) as ClientRecord | undefined;
 }
 
 export function insertClient(input: {
   name: string;
-  sale_date: string;
-  capacity_kwp: number;
-  activation_date: string;
-  inverter_model: string;
-  notes: string;
-}) {
+  document_type: 'CPF' | 'CNPJ';
+  document_number: string;
+}): ClientRecord {
   const result = db.prepare(`
-    INSERT INTO clients (name, sale_date, capacity_kwp, activation_date, inverter_model, notes)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(
-    input.name,
-    input.sale_date,
-    input.capacity_kwp,
-    input.activation_date,
-    input.inverter_model,
-    input.notes
-  );
-  return db.prepare('SELECT * FROM clients WHERE id = ?').get(result.lastInsertRowid);
+    INSERT INTO clients (name, document_type, document_number) VALUES (?, ?, ?)
+  `).run(input.name, input.document_type, input.document_number);
+  return db.prepare(`
+    SELECT id, name, document_type, document_number, created_at
+    FROM clients WHERE id = ?
+  `).get(result.lastInsertRowid) as ClientRecord;
 }
 
 export function deleteClientById(id: number): number {

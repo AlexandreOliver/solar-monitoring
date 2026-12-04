@@ -1,0 +1,74 @@
+# Modelagem de clientes, plantas e inversores
+
+## Objetivo
+
+Separar a geração e o acompanhamento por equipamento físico para produzir estatísticas confiáveis e identificar baixa geração antes que resulte em compensação financeira. Este documento registra as decisões do domínio e serve de referência para a implementação e futura integração com ERP.
+
+## Hierarquia
+
+```text
+Cliente 1 ── N Plantas/Projetos 1 ── N Inversores 1 ── N Leituras
+```
+
+Um cliente pode contratar projetos distintos, como `Residência`, `Açaíteria` e `Açougue`. Cada planta pode conter vários inversores; cada leitura pertence a um único inversor.
+
+## Dados mínimos
+
+### Cliente (`clients`)
+
+- `id`: chave interna usada pelos relacionamentos.
+- `name`: nome ou razão social.
+- `document_type`: `CPF` ou `CNPJ`.
+- `document_number`: CPF normalizado com dígitos ou CNPJ normalizado com letras maiúsculas e dígitos; único por tipo.
+- `created_at`.
+
+Validar o dígito verificador do CPF/CNPJ (incluindo o formato alfanumérico de CNPJ). Não usar documento como chave primária. A API já retorna o documento mascarado; como ainda não há autenticação/autorização, não expor o protótipo publicamente.
+
+### Planta/projeto (`plants`)
+
+- `id`, `client_id` (FK) e `name`: rótulo legível dentro do cliente, por exemplo `Residência` ou `Açougue`.
+- `sale_date`: data de venda do projeto.
+- `activation_date`: inicialmente vazia; preenchida quando a vistoria/liberação da concessionária permitir ligar o sistema.
+- `created_at`.
+
+O nome é descritivo e não é identificador global. O ID interno permanece estável; se o ERP fornecer um código de projeto, mapeá-lo separadamente.
+
+### Inversor (`inverters`)
+
+- `id` e `plant_id` (FK).
+- `manufacturer`, `model` e `serial_number` (SN).
+- `dc_capacity_kwp`: potência dos módulos fotovoltaicos atribuída a este inversor.
+- `status`: `planned`, `installed`, `active` ou `decommissioned`.
+- `created_at`.
+
+Aplicar `UNIQUE(manufacturer, serial_number)`, sem diferenciar caixa. Um inversor planejado pode ainda não ter SN. Ao passar para `installed` (instalado, aguardando vistoria), fabricante, modelo e SN são obrigatórios. `active` só é permitido se a planta tiver `activation_date`.
+
+### Leitura (`readings`)
+
+- `id`, `inverter_id` (FK), `reading_date`, `stage`.
+- `expected_kwh`: expectativa calculada pelo backend e guardada como snapshot.
+- `actual_kwh`, `observations` e `created_at`.
+
+`expected_kwh` para o registro usa a potência individual (`dc_capacity_kwp`): mês = `kWp × 114`; Dia 1–7 = mês ÷ 30; 6 meses = mês × 6; 1 ano = mês × 12. Leituras antigas não são recalculadas se a potência do inversor mudar.
+
+## Regras de operação
+
+- Datas de venda e ativação pertencem à planta; inversores da mesma planta compartilham `activation_date`.
+- Só inversores com status `active` podem receber leituras.
+- `reading_date` não pode ser anterior à data de ativação da planta.
+- Ativar uma planta após a vistoria promove para `active` os inversores já instalados. Inversores adicionados depois continuam sem leituras até serem ativados explicitamente.
+- Etapas e situação são avaliadas individualmente por inversor; painéis podem agregar por planta/cliente, mas não devem calcular uma média de eficiência somando gerações de inversores diferentes.
+- Ao substituir um equipamento, cadastrar um inversor com novo SN e desativar/decommissionar o anterior; manter leituras históricas ligadas ao equipamento original.
+
+## Banco e transição
+
+SQLite continua adequado ao protótipo. PostgreSQL pode ser avaliado quando a aplicação for multiusuário ou integrada centralmente ao ERP; a estrutura relacional e os IDs internos continuam aplicáveis.
+
+Os registros atuais do protótipo são dados de demonstração e podem ser descartados. A base vazia recebe um seed fictício com cliente multi-planta e planta multi-inversor. O modelo legado não contém dados suficientes para uma migração confiável; o reset exige uma variável de ambiente explícita, reconhecimento do schema legado e confirmação de que o banco é descartável. Nunca executar descarte automático em uma base que possa conter dados reais.
+
+## Integração futura com ERP
+
+- Manter IDs internos como chaves das relações.
+- Não usar nome da planta, CPF/CNPJ ou SN como chave estrangeira.
+- Mapear identificadores do ERP em campos externos ou tabela de integração quando o contrato do ERP estiver definido.
+- CPF/CNPJ é dado pessoal; a integração deve aplicar autorização, mascaramento e trilha de acesso adequados.

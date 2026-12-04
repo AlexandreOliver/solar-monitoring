@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, Filter } from 'lucide-react';
 import { ClientSummary, Reading, STAGES, Stage } from '../types';
 
@@ -8,7 +8,7 @@ interface Props {
   selectedClientFilter: string;
   onChangeClientFilter: (val: string) => void;
   onCreateReading: (payload: {
-    client_id: number;
+    inverter_id: number;
     reading_date: string;
     stage: Stage;
     actual_kwh: number;
@@ -25,24 +25,45 @@ export const ReadingsTab: React.FC<Props> = ({
   onCreateReading,
   onDeleteReading
 }) => {
-  const [clientId, setClientId] = useState<string>(clients[0]?.id ? String(clients[0].id) : '');
+  const activeInverters = useMemo(
+    () =>
+      clients.flatMap((client) =>
+        client.plants.flatMap((plant) =>
+          plant.inverters
+            .filter((inverter) => inverter.status === 'active')
+            .map((inverter) => ({
+              ...inverter,
+              client_id: client.id,
+              client_name: client.name,
+              plant_name: plant.name
+            }))
+        )
+      ),
+    [clients]
+  );
+  const [inverterId, setInverterId] = useState('');
   const [readingDate, setReadingDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [stage, setStage] = useState<Stage>('Dia 1');
   const [actualKwh, setActualKwh] = useState<string>('');
   const [observations, setObservations] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
-  const selectedClient = clients.find((client) => String(client.id) === clientId);
-  const expectedKwh = selectedClient
+  useEffect(() => {
+    if (!activeInverters.some((inverter) => String(inverter.id) === inverterId)) {
+      setInverterId(activeInverters[0] ? String(activeInverters[0].id) : '');
+    }
+  }, [activeInverters, inverterId]);
+
+  const selectedInverter = activeInverters.find((inverter) => String(inverter.id) === inverterId);
+  const expectedKwh = selectedInverter
     ? stage.startsWith('Dia ')
-      ? selectedClient.estimated_kwh_daily
+      ? selectedInverter.estimated_kwh_daily
       : stage === '6 Meses'
-      ? selectedClient.estimated_kwh_6_months
-      : selectedClient.estimated_kwh_1_year
+      ? selectedInverter.estimated_kwh_6_months
+      : selectedInverter.estimated_kwh_1_year
     : null;
   const previewEfficiency =
     expectedKwh !== null && actualKwh !== ''
@@ -52,14 +73,14 @@ export const ReadingsTab: React.FC<Props> = ({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
-    if (!clientId) {
-      setErrorMsg('Selecione um cliente.');
+    if (!inverterId) {
+      setErrorMsg('Não há inversores ativos para registrar leituras.');
       return;
     }
     setSubmitting(true);
     try {
       await onCreateReading({
-        client_id: Number(clientId),
+        inverter_id: Number(inverterId),
         reading_date: readingDate,
         stage,
         actual_kwh: Number(actualKwh),
@@ -74,10 +95,10 @@ export const ReadingsTab: React.FC<Props> = ({
     }
   }
 
-  const filteredReadings = readings.filter((r) => {
-    if (selectedClientFilter !== 'ALL' && String(r.client_id) !== selectedClientFilter) return false;
-    if (stageFilter !== 'ALL' && r.stage !== stageFilter) return false;
-    if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+  const filteredReadings = readings.filter((reading) => {
+    if (selectedClientFilter !== 'ALL' && String(reading.client_id) !== selectedClientFilter) return false;
+    if (stageFilter !== 'ALL' && reading.stage !== stageFilter) return false;
+    if (statusFilter !== 'ALL' && reading.status !== statusFilter) return false;
     return true;
   });
 
@@ -97,7 +118,7 @@ export const ReadingsTab: React.FC<Props> = ({
           <div>
             <h2 className="text-base font-bold text-slate-900">Nova Leitura de Geração</h2>
             <p className="text-xs text-slate-500">
-              A geração esperada é calculada pela potência da usina e pela etapa selecionada.
+              Apenas inversores ativos podem receber leituras; a expectativa considera a potência individual.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -122,19 +143,21 @@ export const ReadingsTab: React.FC<Props> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="lg:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Cliente</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Inversor ativo</label>
             <select
-              value={clientId || (clients[0]?.id ? String(clients[0].id) : '')}
-              onChange={(e) => setClientId(e.target.value)}
+              value={inverterId}
+              onChange={(event) => setInverterId(event.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
               required
+              disabled={activeInverters.length === 0}
             >
               <option value="" disabled>
                 Selecione...
               </option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.capacity_kwp} kWp)
+              {activeInverters.map((inverter) => (
+                <option key={inverter.id} value={inverter.id}>
+                  {inverter.client_name} / {inverter.plant_name} — {inverter.manufacturer} {inverter.model}
+                  {inverter.serial_number ? ` (SN ${inverter.serial_number})` : ''}
                 </option>
               ))}
             </select>
@@ -145,7 +168,7 @@ export const ReadingsTab: React.FC<Props> = ({
             <input
               type="date"
               value={readingDate}
-              onChange={(e) => setReadingDate(e.target.value)}
+              onChange={(event) => setReadingDate(event.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               required
             />
@@ -155,12 +178,12 @@ export const ReadingsTab: React.FC<Props> = ({
             <label className="block text-xs font-semibold text-slate-700 mb-1">Etapa</label>
             <select
               value={stage}
-              onChange={(e) => setStage(e.target.value as Stage)}
+              onChange={(event) => setStage(event.target.value as Stage)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
             >
-              {STAGES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
+              {STAGES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
                 </option>
               ))}
             </select>
@@ -174,7 +197,7 @@ export const ReadingsTab: React.FC<Props> = ({
               min="0"
               placeholder="Ex: 24.5"
               value={actualKwh}
-              onChange={(e) => setActualKwh(e.target.value)}
+              onChange={(event) => setActualKwh(event.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               required
             />
@@ -188,19 +211,22 @@ export const ReadingsTab: React.FC<Props> = ({
               type="text"
               placeholder="Ex: Chuva, sombreamento, limpeza necessária, inversor offline..."
               value={observations}
-              onChange={(e) => setObservations(e.target.value)}
+              onChange={(event) => setObservations(event.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
           <button
             type="submit"
-            disabled={submitting || clients.length === 0}
+            disabled={submitting || activeInverters.length === 0}
             className="inline-flex items-center justify-center gap-2 bg-sky-800 hover:bg-sky-900 disabled:opacity-50 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition-colors"
           >
             <Plus className="w-4 h-4" />
             {submitting ? 'Salvando...' : 'Registrar Leitura'}
           </button>
         </div>
+        {activeInverters.length === 0 && (
+          <p className="text-sm text-amber-700">Cadastre e ative um inversor antes de registrar leituras.</p>
+        )}
       </form>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -213,33 +239,33 @@ export const ReadingsTab: React.FC<Props> = ({
           <div className="flex flex-wrap gap-2">
             <select
               value={selectedClientFilter}
-              onChange={(e) => onChangeClientFilter(e.target.value)}
+              onChange={(event) => onChangeClientFilter(event.target.value)}
               className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium bg-white"
             >
               <option value="ALL">Todos os Clientes</option>
-              {clients.map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.name}
+              {clients.map((client) => (
+                <option key={client.id} value={String(client.id)}>
+                  {client.name}
                 </option>
               ))}
             </select>
 
             <select
               value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value)}
+              onChange={(event) => setStageFilter(event.target.value)}
               className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium bg-white"
             >
               <option value="ALL">Todas as Etapas</option>
-              {STAGES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
+              {STAGES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
                 </option>
               ))}
             </select>
 
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(event) => setStatusFilter(event.target.value)}
               className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium bg-white"
             >
               <option value="ALL">Todos os Status</option>
@@ -255,7 +281,8 @@ export const ReadingsTab: React.FC<Props> = ({
             <thead className="bg-slate-100 text-slate-700 text-xs uppercase">
               <tr>
                 <th className="px-4 py-3">Data</th>
-                <th className="px-4 py-3">Cliente</th>
+                <th className="px-4 py-3">Cliente / Planta</th>
+                <th className="px-4 py-3">Inversor / SN</th>
                 <th className="px-3 py-3 text-center">Etapa</th>
                 <th className="px-3 py-3 text-right">Esperado</th>
                 <th className="px-3 py-3 text-right">Real</th>
@@ -266,36 +293,39 @@ export const ReadingsTab: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredReadings.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 whitespace-nowrap text-slate-700">{r.reading_date}</td>
-                  <td className="px-4 py-3 font-medium text-slate-900">{r.client_name}</td>
+              {filteredReadings.map((reading) => (
+                <tr key={reading.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 whitespace-nowrap text-slate-700">{reading.reading_date}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-slate-900">{reading.client_name}</div>
+                    <div className="text-xs text-slate-500">{reading.plant_name}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-slate-900">{reading.manufacturer} {reading.inverter_model}</div>
+                    <div className="text-xs text-slate-500">SN: {reading.serial_number || '—'}</div>
+                  </td>
                   <td className="px-3 py-3 text-center">
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 text-xs font-semibold">
-                      {r.stage}
+                      {reading.stage}
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-right text-slate-700">{r.expected_kwh.toFixed(1)} kWh</td>
-                  <td className="px-3 py-3 text-right font-medium text-slate-900">{r.actual_kwh.toFixed(1)} kWh</td>
+                  <td className="px-3 py-3 text-right text-slate-700">{reading.expected_kwh.toFixed(1)} kWh</td>
+                  <td className="px-3 py-3 text-right font-medium text-slate-900">{reading.actual_kwh.toFixed(1)} kWh</td>
                   <td className="px-3 py-3 text-center font-bold text-slate-900">
-                    {(r.efficiency * 100).toFixed(1)}%
+                    {(reading.efficiency * 100).toFixed(1)}%
                   </td>
                   <td className="px-3 py-3 text-center">
-                    <span
-                      className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeClass(
-                        r.status
-                      )}`}
-                    >
-                      {r.status}
+                    <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeClass(reading.status)}`}>
+                      {reading.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-600 max-w-xs truncate" title={r.observations}>
-                    {r.observations || '—'}
+                  <td className="px-4 py-3 text-slate-600 max-w-xs truncate" title={reading.observations}>
+                    {reading.observations || '—'}
                   </td>
                   <td className="px-3 py-3 text-center">
                     <button
                       type="button"
-                      onClick={() => onDeleteReading(r.id)}
+                      onClick={() => onDeleteReading(reading.id).catch((err) => setErrorMsg(err.message))}
                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded transition-colors"
                       title="Excluir leitura"
                     >
@@ -306,7 +336,7 @@ export const ReadingsTab: React.FC<Props> = ({
               ))}
               {filteredReadings.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
                     Nenhuma leitura encontrada para os filtros selecionados.
                   </td>
                 </tr>

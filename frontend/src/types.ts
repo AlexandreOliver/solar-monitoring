@@ -22,12 +22,37 @@ export const STAGES: Stage[] = [
 ];
 
 export type ReadingStatus = 'OK' | 'Atenção' | 'Alerta Crítico';
+export type DocumentType = 'CPF' | 'CNPJ';
+export type InverterStatus = 'planned' | 'installed' | 'active' | 'decommissioned';
+export type OverallStatus =
+  | 'Normal'
+  | 'Acompanhar'
+  | 'Verificar Usina'
+  | 'Sem Leituras'
+  | 'Aguardando Vistoria'
+  | 'Planejado'
+  | 'Desativado'
+  | 'Sem Inversores';
+export type MilestoneStatus =
+  | 'Concluído'
+  | 'Pendente Hoje'
+  | 'Aguardando Prazo'
+  | 'Aguardando Ativação'
+  | 'Aguardando Vistoria'
+  | 'Planejado'
+  | 'Desativado';
 
 export interface Reading {
   id: number;
+  inverter_id: number;
   client_id: number;
   client_name: string;
-  capacity_kwp: number;
+  plant_id: number;
+  plant_name: string;
+  manufacturer: string;
+  inverter_model: string;
+  serial_number: string;
+  dc_capacity_kwp: number;
   reading_date: string;
   stage: Stage;
   expected_kwh: number;
@@ -37,26 +62,50 @@ export interface Reading {
   observations: string;
 }
 
-export interface ClientSummary {
+export interface InverterSummary {
   id: number;
-  name: string;
-  sale_date: string | null;
-  capacity_kwp: number;
+  plant_id: number;
+  manufacturer: string;
+  model: string;
+  serial_number: string | null;
+  dc_capacity_kwp: number;
+  status: InverterStatus;
+  created_at: string;
   estimated_kwh_daily: number;
   estimated_kwh_6_months: number;
   estimated_kwh_1_year: number;
-  activation_date: string;
-  inverter_model: string;
-  notes: string;
-  end_7_days_date: string;
-  date_6_months: string;
-  date_1_year: string;
+  end_7_days_date: string | null;
+  date_6_months: string | null;
+  date_1_year: string | null;
   days_completed_count: number;
   avg_days_1_to_7: number | null;
   eff_6_months: number | null;
   eff_1_year: number | null;
-  status_6_months: 'Concluído' | 'Pendente Hoje' | 'Aguardando Prazo';
-  status_1_year: 'Concluído' | 'Pendente Hoje' | 'Aguardando Prazo';
-  overall_status: 'Normal' | 'Acompanhar' | 'Verificar Usina' | 'Sem Leituras';
+  status_6_months: MilestoneStatus;
+  status_1_year: MilestoneStatus;
+  overall_status: OverallStatus;
   total_readings: number;
+}
+
+export interface PlantSummary {
+  id: number;
+  client_id: number;
+  name: string;
+  sale_date: string;
+  activation_date: string | null;
+  created_at: string;
+  total_capacity_kwp: number;
+  overall_status: OverallStatus;
+  inverters: InverterSummary[];
+}
+
+export interface ClientSummary {
+  id: number;
+  name: string;
+  document_type: DocumentType;
+  document_masked: string;
+  created_at: string;
+  total_capacity_kwp: number;
+  overall_status: OverallStatus;
+  plants: PlantSummary[];
 }

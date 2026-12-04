@@ -1,11 +1,20 @@
 import { Request, Response } from 'express';
-import { computeStatus, estimateExpectedKwh, VALID_STAGES } from '../domain/monitoring';
+import {
+  computeStatus,
+  daysForStage,
+  estimateExpectedKwh,
+  isValidIsoDate,
+  VALID_STAGES
+} from '../domain/monitoring';
 import {
   deleteReadingById,
-  findClientForReading,
   findReadings,
   insertReading
 } from '../infra/repositories/readings.repository';
+import {
+  findActiveInverterForReading,
+  findInverterById
+} from '../infra/repositories/inverters.repository';
 
 export function listReadings(req: Request, res: Response) {
   try {
@@ -29,36 +38,47 @@ export function listReadings(req: Request, res: Response) {
 
 export function createReading(req: Request, res: Response) {
   try {
-    const {
-      client_id,
-      reading_date,
-      stage,
-      actual_kwh,
-      observations = ''
-    } = req.body;
-
-    const clientId = Number(client_id);
-    if (!clientId) return res.status(400).json({ error: 'Selecione um cliente válido.' });
-    const client = findClientForReading(clientId);
-    if (!client) {
-      return res.status(404).json({ error: 'Cliente não encontrado.' });
+    const inverterId = Number(req.body.inverter_id);
+    const { reading_date, stage, observations = '' } = req.body;
+    const rawActual = req.body.actual_kwh;
+    if (!Number.isSafeInteger(inverterId) || inverterId <= 0) {
+      return res.status(400).json({ error: 'Selecione um inversor válido.' });
     }
-    if (!reading_date || !/^\d{4}-\d{2}-\d{2}$/.test(reading_date)) {
-      return res.status(400).json({ error: 'Data de leitura inválida.' });
+    const existingInverter = findInverterById(inverterId);
+    if (!existingInverter) return res.status(404).json({ error: 'Inversor não encontrado.' });
+    if (existingInverter.status !== 'active') {
+      return res.status(409).json({ error: 'Leituras só podem ser registradas para inversores ativos.' });
     }
-    if (!VALID_STAGES.includes(stage)) {
+    const inverter = findActiveInverterForReading(inverterId);
+    if (!inverter) {
+      return res.status(409).json({ error: 'Leituras só podem ser registradas para inversores ativos.' });
+    }
+    if (!inverter.activation_date) {
+      return res.status(409).json({ error: 'A planta do inversor ainda não foi ativada.' });
+    }
+    if (!isValidIsoDate(reading_date)) {
+      return res.status(400).json({ error: 'Data de leitura inválida (use YYYY-MM-DD).' });
+    }
+    if (reading_date < inverter.activation_date) {
+      return res.status(400).json({ error: 'A leitura não pode ser anterior à ativação da planta.' });
+    }
+    if (typeof stage !== 'string' || !VALID_STAGES.includes(stage)) {
       return res.status(400).json({ error: 'Etapa inválida.' });
     }
+    if (rawActual === undefined || rawActual === null || rawActual === '') {
+      return res.status(400).json({ error: 'Geração real (kWh) é obrigatória.' });
+    }
 
-    const expectedKwh = estimateExpectedKwh(client.capacity_kwp, stage);
-    const actualKwh = Number(actual_kwh);
-    if (Number.isNaN(actualKwh) || actualKwh < 0) {
+    const actualKwh = Number(rawActual);
+    if (!Number.isFinite(actualKwh) || actualKwh < 0) {
       return res.status(400).json({ error: 'Geração real (kWh) deve ser zero ou maior.' });
     }
 
-    const normalizedObservations = String(observations).trim();
+    const expectedKwh = estimateExpectedKwh(inverter.dc_capacity_kwp, daysForStage(stage));
+    const normalizedObservations =
+      typeof observations === 'string' ? observations.trim() : '';
     const id = insertReading({
-      client_id: clientId,
+      inverter_id: inverterId,
       reading_date,
       stage,
       expected_kwh: expectedKwh,
@@ -69,7 +89,15 @@ export function createReading(req: Request, res: Response) {
 
     return res.status(201).json({
       id,
-      client_id: clientId,
+      inverter_id: inverterId,
+      client_id: inverter.client_id,
+      client_name: inverter.client_name,
+      plant_id: inverter.plant_id,
+      plant_name: inverter.plant_name,
+      manufacturer: inverter.manufacturer,
+      inverter_model: inverter.model,
+      serial_number: inverter.serial_number,
+      dc_capacity_kwp: inverter.dc_capacity_kwp,
       reading_date,
       stage,
       expected_kwh: expectedKwh,
@@ -78,7 +106,11 @@ export function createReading(req: Request, res: Response) {
       status: computeStatus(efficiency),
       observations: normalizedObservations
     });
-  } catch (err) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Erro ao salvar leitura.';
+    if (message.includes('UNIQUE')) {
+      return res.status(409).json({ error: 'Já existe uma leitura para esse inversor e etapa.' });
+    }
     console.error(err);
     return res.status(500).json({ error: 'Erro ao salvar leitura.' });
   }
@@ -86,7 +118,9 @@ export function createReading(req: Request, res: Response) {
 
 export function deleteReading(req: Request, res: Response) {
   const id = Number(req.params.id);
-  if (!id) return res.status(400).json({ error: 'ID inválido.' });
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'ID inválido.' });
+  }
 
   const changes = deleteReadingById(id);
   if (changes === 0) return res.status(404).json({ error: 'Leitura não encontrada.' });

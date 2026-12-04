@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Sun, Users } from 'lucide-react';
-import { ClientSummary, Reading } from '../types';
+import { ClientSummary, OverallStatus, Reading } from '../types';
 
 interface Props {
   clients: ClientSummary[];
@@ -8,45 +8,44 @@ interface Props {
   onSelectClientFilter: (clientId: number) => void;
 }
 
-function formatPct(val: number | null): string {
-  if (val === null || Number.isNaN(val)) return '—';
-  return `${(val * 100).toFixed(1)}%`;
+function formatPct(value: number | null): string {
+  if (value === null || Number.isNaN(value)) return '—';
+  return `${(value * 100).toFixed(1)}%`;
 }
 
-function efficiencyBadgeClass(val: number | null): string {
-  if (val === null) return 'text-slate-400';
-  if (val >= 0.85) return 'text-emerald-700 font-semibold';
-  if (val >= 0.70) return 'text-amber-700 font-semibold';
+function efficiencyClass(value: number | null): string {
+  if (value === null) return 'text-slate-400';
+  if (value >= 0.85) return 'text-emerald-700 font-semibold';
+  if (value >= 0.7) return 'text-amber-700 font-semibold';
   return 'text-rose-700 font-bold';
 }
 
-function statusPillClass(status: ClientSummary['overall_status']): string {
-  switch (status) {
-    case 'Verificar Usina':
-      return 'bg-rose-100 text-rose-800 border-rose-200';
-    case 'Acompanhar':
-      return 'bg-amber-100 text-amber-800 border-amber-200';
-    case 'Normal':
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-    default:
-      return 'bg-slate-100 text-slate-600 border-slate-200';
+function statusPillClass(status: OverallStatus): string {
+  if (status === 'Verificar Usina') return 'bg-rose-100 text-rose-800 border-rose-200';
+  if (status === 'Acompanhar' || status === 'Aguardando Vistoria') {
+    return 'bg-amber-100 text-amber-800 border-amber-200';
   }
+  if (status === 'Normal') return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+  return 'bg-slate-100 text-slate-600 border-slate-200';
 }
 
 export const DashboardTab: React.FC<Props> = ({ clients, readings, onSelectClientFilter }) => {
-  const criticalCount = readings.filter((r) => r.status === 'Alerta Crítico').length;
-  const warningCount = readings.filter((r) => r.status === 'Atenção').length;
-  const okCount = readings.filter((r) => r.status === 'OK').length;
-
+  const criticalCount = readings.filter((reading) => reading.status === 'Alerta Crítico').length;
+  const warningCount = readings.filter((reading) => reading.status === 'Atenção').length;
+  const okCount = readings.filter((reading) => reading.status === 'OK').length;
+  const plants = clients.flatMap((client) =>
+    client.plants.map((plant) => ({ ...plant, client_name: client.name, client_id: client.id }))
+  );
+  const inverters = plants.flatMap((plant) =>
+    plant.inverters.map((inverter) => ({ ...inverter, plant_name: plant.name, client_name: plant.client_name, client_id: plant.client_id }))
+  );
+  const activeInverters = inverters.filter((inverter) => inverter.status === 'active').length;
   const clientsNeedingAttention = clients.filter(
-    (c) => c.overall_status === 'Verificar Usina' || c.overall_status === 'Acompanhar'
+    (client) => client.overall_status === 'Verificar Usina' || client.overall_status === 'Acompanhar'
   ).length;
-
-  const pendingReviewsCount = clients.reduce((acc, c) => {
-    let p = 0;
-    if (c.status_6_months === 'Pendente Hoje') p += 1;
-    if (c.status_1_year === 'Pendente Hoje') p += 1;
-    return acc + p;
+  const pendingReviewsCount = inverters.reduce((count, inverter) => {
+    if (inverter.status !== 'active') return count;
+    return count + Number(inverter.status_6_months === 'Pendente Hoje') + Number(inverter.status_1_year === 'Pendente Hoje');
   }, 0);
 
   const totalReadings = readings.length || 1;
@@ -61,44 +60,39 @@ export const DashboardTab: React.FC<Props> = ({ clients, readings, onSelectClien
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
-            <span>Clientes Ativos</span>
-            <Users className="w-4 h-4 text-sky-700" />
+            <span>Clientes</span><Users className="w-4 h-4 text-sky-700" />
           </div>
           <p className="mt-2 text-2xl font-bold text-slate-900">{clients.length}</p>
-          <p className="text-xs text-slate-500 mt-1">Usinas cadastradas</p>
+          <p className="text-xs text-slate-500 mt-1">{plants.length} plantas cadastradas</p>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
-            <span>Clientes em Alerta</span>
-            <Sun className="w-4 h-4 text-amber-600" />
+            <span>Inversores Ativos</span><Sun className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-amber-700">{clientsNeedingAttention}</p>
-          <p className="text-xs text-slate-500 mt-1">Exigem acompanhamento</p>
+          <p className="mt-2 text-2xl font-bold text-amber-700">{activeInverters}</p>
+          <p className="text-xs text-slate-500 mt-1">Leituras habilitadas</p>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
-            <span>Alertas Críticos</span>
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
+            <span>Alertas Críticos</span><AlertTriangle className="w-4 h-4 text-rose-600" />
           </div>
           <p className="mt-2 text-2xl font-bold text-rose-700">{criticalCount}</p>
-          <p className="text-xs text-slate-500 mt-1">Eficiência abaixo de 70%</p>
+          <p className="text-xs text-slate-500 mt-1">Leituras abaixo de 70%</p>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
-            <span>Em Atenção</span>
-            <CheckCircle2 className="w-4 h-4 text-amber-500" />
+            <span>Em Atenção</span><CheckCircle2 className="w-4 h-4 text-amber-500" />
           </div>
           <p className="mt-2 text-2xl font-bold text-amber-600">{warningCount}</p>
-          <p className="text-xs text-slate-500 mt-1">Eficiência entre 70% e 84,9%</p>
+          <p className="text-xs text-slate-500 mt-1">Leituras entre 70% e 84,9%</p>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
-            <span>Revisões Pendentes</span>
-            <Clock className="w-4 h-4 text-sky-700" />
+            <span>Revisões Pendentes</span><Clock className="w-4 h-4 text-sky-700" />
           </div>
           <p className="mt-2 text-2xl font-bold text-slate-900">{pendingReviewsCount}</p>
           <p className="text-xs text-slate-500 mt-1">Marcos 6 meses / 1 ano</p>
@@ -107,20 +101,18 @@ export const DashboardTab: React.FC<Props> = ({ clients, readings, onSelectClien
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Desempenho Individual por Cliente</h2>
-              <p className="text-xs text-slate-500">
-                Cada marco é avaliado separadamente por usina (sem somar kWh de clientes diferentes)
-              </p>
-            </div>
+          <div className="px-5 py-4 border-b border-slate-200">
+            <h2 className="text-base font-bold text-slate-900">Desempenho Individual por Inversor</h2>
+            <p className="text-xs text-slate-500">
+              Geração e eficiência são comparadas separadamente por equipamento.
+            </p>
           </div>
-
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-100 text-slate-700 text-xs uppercase">
                 <tr>
-                  <th className="px-4 py-3">Cliente</th>
+                  <th className="px-4 py-3">Cliente / Planta</th>
+                  <th className="px-4 py-3">Inversor</th>
                   <th className="px-3 py-3 text-right">Potência</th>
                   <th className="px-3 py-3 text-center">Média Dias 1–7</th>
                   <th className="px-3 py-3 text-center">6 Meses</th>
@@ -129,39 +121,42 @@ export const DashboardTab: React.FC<Props> = ({ clients, readings, onSelectClien
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {clients.map((client) => (
+                {inverters.map((inverter) => (
                   <tr
-                    key={client.id}
-                    onClick={() => onSelectClientFilter(client.id)}
+                    key={inverter.id}
+                    onClick={() => onSelectClientFilter(inverter.client_id)}
                     className="hover:bg-sky-50/60 cursor-pointer transition-colors"
                     title="Clique para filtrar as leituras deste cliente"
                   >
-                    <td className="px-4 py-3 font-medium text-slate-900">{client.name}</td>
-                    <td className="px-3 py-3 text-right text-slate-600">{client.capacity_kwp.toFixed(2)} kWp</td>
-                    <td className={`px-3 py-3 text-center ${efficiencyBadgeClass(client.avg_days_1_to_7)}`}>
-                      {formatPct(client.avg_days_1_to_7)}
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900">{inverter.client_name}</div>
+                      <div className="text-xs text-slate-500">{inverter.plant_name}</div>
                     </td>
-                    <td className={`px-3 py-3 text-center ${efficiencyBadgeClass(client.eff_6_months)}`}>
-                      {formatPct(client.eff_6_months)}
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900">{inverter.manufacturer} {inverter.model}</div>
+                      <div className="text-xs text-slate-500">SN: {inverter.serial_number || 'não informado'}</div>
                     </td>
-                    <td className={`px-3 py-3 text-center ${efficiencyBadgeClass(client.eff_1_year)}`}>
-                      {formatPct(client.eff_1_year)}
+                    <td className="px-3 py-3 text-right text-slate-600">{inverter.dc_capacity_kwp.toFixed(2)} kWp</td>
+                    <td className={`px-3 py-3 text-center ${efficiencyClass(inverter.avg_days_1_to_7)}`}>
+                      {formatPct(inverter.avg_days_1_to_7)}
+                    </td>
+                    <td className={`px-3 py-3 text-center ${efficiencyClass(inverter.eff_6_months)}`}>
+                      {formatPct(inverter.eff_6_months)}
+                    </td>
+                    <td className={`px-3 py-3 text-center ${efficiencyClass(inverter.eff_1_year)}`}>
+                      {formatPct(inverter.eff_1_year)}
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusPillClass(
-                          client.overall_status
-                        )}`}
-                      >
-                        {client.overall_status}
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusPillClass(inverter.overall_status)}`}>
+                        {inverter.overall_status}
                       </span>
                     </td>
                   </tr>
                 ))}
-                {clients.length === 0 && (
+                {inverters.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                      Nenhum cliente cadastrado ainda.
+                    <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                      Nenhum inversor cadastrado ainda.
                     </td>
                   </tr>
                 )}
@@ -176,29 +171,25 @@ export const DashboardTab: React.FC<Props> = ({ clients, readings, onSelectClien
             <p className="text-xs text-slate-500 mt-0.5">
               Distribuição dos {readings.length} registros lançados no sistema
             </p>
-
             <div className="mt-6 space-y-4">
               {statusBars.map((bar) => (
                 <div key={bar.label}>
                   <div className="flex justify-between text-xs font-medium mb-1">
                     <span className="text-slate-700">{bar.label}</span>
-                    <span className="text-slate-900 font-semibold">
-                      {bar.count} ({bar.pct.toFixed(0)}%)
-                    </span>
+                    <span className="text-slate-900 font-semibold">{bar.count} ({bar.pct.toFixed(0)}%)</span>
                   </div>
                   <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
-                    <div
-                      className={`${bar.color} h-3 rounded-full transition-all duration-300`}
-                      style={{ width: `${Math.min(100, bar.pct)}%` }}
-                    />
+                    <div className={`${bar.color} h-3 rounded-full transition-all duration-300`} style={{ width: `${Math.min(100, bar.pct)}%` }} />
                   </div>
                 </div>
               ))}
             </div>
+            <p className="mt-5 text-xs text-slate-500">
+              {clientsNeedingAttention} cliente(s) possuem ao menos uma planta em atenção ou alerta.
+            </p>
           </div>
-
           <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500">
-            Dica: clique em qualquer cliente na tabela ao lado para inspecionar suas leituras individuais.
+            Clique em um inversor para inspecionar as leituras do cliente.
           </div>
         </div>
       </div>

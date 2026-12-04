@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { BarChart3, ClipboardList, CalendarCheck, SunMedium } from 'lucide-react';
-import { ClientSummary, Reading, Stage } from './types';
+import { ClientSummary, DocumentType, InverterStatus, Reading, Stage } from './types';
 import { DashboardTab } from './components/DashboardTab';
 import { ReadingsTab } from './components/ReadingsTab';
 import { SchedulesTab } from './components/SchedulesTab';
@@ -12,6 +12,7 @@ export default function App() {
   const [clients, setClients] = useState<ClientSummary[]>([]);
   const [readings, setReadings] = useState<Reading[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedClientFilter, setSelectedClientFilter] = useState<string>('ALL');
 
   const fetchAll = useCallback(async () => {
@@ -20,23 +21,26 @@ export default function App() {
         fetch('/api/clients'),
         fetch('/api/readings')
       ]);
-      if (clientsRes.ok) {
-        setClients(await clientsRes.json());
+      if (!clientsRes.ok || !readingsRes.ok) {
+        throw new Error('Não foi possível carregar os dados do monitoramento.');
       }
-      if (readingsRes.ok) {
-        setReadings(await readingsRes.json());
-      }
+      setClients(await clientsRes.json());
+      setReadings(await readingsRes.json());
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Erro ao carregar dados.');
+      throw err;
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchAll();
+    fetchAll().catch(() => undefined);
   }, [fetchAll]);
 
   async function handleCreateReading(payload: {
-    client_id: number;
+    inverter_id: number;
     reading_date: string;
     stage: Stage;
     actual_kwh: number;
@@ -53,17 +57,15 @@ export default function App() {
   }
 
   async function handleDeleteReading(id: number) {
-    await fetch(`/api/readings/${id}`, { method: 'DELETE' });
+    const res = await fetch(`/api/readings/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Não foi possível excluir a leitura.');
     await fetchAll();
   }
 
   async function handleCreateClient(payload: {
     name: string;
-    sale_date: string;
-    capacity_kwp: number;
-    activation_date: string;
-    inverter_model: string;
-    notes: string;
+    document_type: DocumentType;
+    document_number: string;
   }) {
     const res = await fetch('/api/clients', {
       method: 'POST',
@@ -75,8 +77,68 @@ export default function App() {
     await fetchAll();
   }
 
+  async function handleCreatePlant(payload: {
+    client_id: number;
+    name: string;
+    sale_date: string;
+  }) {
+    const res = await fetch('/api/plants', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao criar planta');
+    await fetchAll();
+  }
+
+  async function handleActivatePlant(id: number, activation_date: string) {
+    const res = await fetch(`/api/plants/${id}/activate`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activation_date })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao ativar planta');
+    await fetchAll();
+  }
+
+  async function handleCreateInverter(payload: {
+    plant_id: number;
+    manufacturer: string;
+    model: string;
+    serial_number: string;
+    dc_capacity_kwp: number;
+    status: 'planned' | 'installed';
+  }) {
+    const res = await fetch('/api/inverters', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao cadastrar inversor');
+    await fetchAll();
+  }
+
+  async function handleUpdateInverterStatus(
+    id: number,
+    status: InverterStatus,
+    serial_number?: string
+  ) {
+    const res = await fetch(`/api/inverters/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, serial_number })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar inversor');
+    await fetchAll();
+  }
+
   async function handleDeleteClient(id: number) {
-    await fetch(`/api/clients/${id}`, { method: 'DELETE' });
+    const res = await fetch(`/api/clients/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Não foi possível excluir o cliente.');
     if (selectedClientFilter === String(id)) {
       setSelectedClientFilter('ALL');
     }
@@ -150,6 +212,8 @@ export default function App() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
         {loading ? (
           <div className="text-center py-12 text-slate-500 text-sm">Carregando dados...</div>
+        ) : loadError ? (
+          <div className="text-center py-12 text-rose-700 text-sm">{loadError}</div>
         ) : activeTab === 'dashboard' ? (
           <DashboardTab
             clients={clients}
@@ -169,6 +233,10 @@ export default function App() {
           <SchedulesTab
             clients={clients}
             onCreateClient={handleCreateClient}
+            onCreatePlant={handleCreatePlant}
+            onActivatePlant={handleActivatePlant}
+            onCreateInverter={handleCreateInverter}
+            onUpdateInverterStatus={handleUpdateInverterStatus}
             onDeleteClient={handleDeleteClient}
           />
         )}

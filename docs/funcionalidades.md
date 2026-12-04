@@ -2,65 +2,62 @@
 
 ## 1. Objetivo e escopo
 
-Aplicação de apoio ao pós-venda de usinas fotovoltaicas. Permite cadastrar clientes/usinas, registrar a geração informada para marcos de acompanhamento e visualizar eficiência, alertas e prazos.
+Aplicação de apoio ao pós-venda de projetos fotovoltaicos. O acompanhamento é feito por equipamento: um cliente pode ter várias plantas/projetos, uma planta pode ter vários inversores e cada leitura pertence a um inversor.
 
-O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. O sistema não coleta dados diretamente do inversor: as leituras são inseridas por uma pessoa.
+O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. As leituras são informadas por uma pessoa; o sistema não coleta dados diretamente do inversor.
 
-## 2. Perfis e limites atuais
+## 2. Limites atuais
 
-- Não há login, usuários, permissões ou separação de dados por empresa.
+- Não há login, permissões, isolamento por empresa ou trilha de auditoria.
 - Não há integração com ERP, inversores, e-mail ou notificações.
-- Não há edição de clientes ou leituras; os registros podem ser criados ou excluídos.
-- A agenda calcula e exibe datas e status. Não cria tarefas nem envia lembretes.
-- A API e o frontend estão no mesmo fluxo de uso, com o Vite encaminhando `/api` para o backend durante o desenvolvimento.
+- Clientes, plantas, inversores e leituras podem ser cadastrados; leituras podem ser excluídas. Não há edição de dados cadastrais nem de leituras.
+- Não há exclusão individual de plantas ou inversores. Inversores podem ser desativados sem apagar o histórico.
+- CPF/CNPJ é validado no backend; a listagem retorna o documento mascarado, mas o sistema ainda não tem controle de acesso e não deve ser exposto publicamente.
+- A agenda calcula e exibe datas e status; ela não cria tarefas nem envia lembretes.
+- O Vite encaminha `/api` ao backend durante o desenvolvimento.
 
 ## 3. Funcionalidades da interface
 
 ### 3.1 Painel & Alertas
 
-Apresenta:
-
-- Quantidade de clientes/usinas cadastrados (o rótulo visual diz “Clientes Ativos”, mas não existe campo de ativação/inativação).
-- Quantidade de clientes com situação geral `Acompanhar` ou `Verificar Usina`.
-- Contagem de leituras `OK`, `Atenção` e `Alerta Crítico`, além de sua distribuição percentual.
-- Quantidade de marcos de 6 meses e 1 ano que estão `Pendente Hoje`.
-- Tabela por cliente com potência, eficiência média dos registros dos Dias 1–7, eficiência dos marcos de 6 meses e 1 ano e situação geral.
-
-Selecionar um cliente na tabela abre a tela **Leituras** já filtrada para ele. Eficiências sem dados são exibidas como `—`.
+- KPIs de clientes, plantas, inversores ativos, alertas por leitura e marcos de 6 meses/1 ano pendentes.
+- Tabela de desempenho por inversor com cliente, planta, fabricante, modelo, SN, potência e métricas separadas.
+- Distribuição de leituras `OK`, `Atenção` e `Alerta Crítico`.
+- Selecionar um inversor abre a aba **Leituras**, filtrada para o cliente correspondente.
+- Métricas sem dados são exibidas como `—`. Equipamentos diferentes não têm suas eficiências combinadas numa média de kWh.
 
 ### 3.2 Leituras
 
-Permite registrar uma leitura com cliente, data, etapa, geração real (kWh) e observação opcional. A geração esperada é calculada automaticamente usando a potência cadastrada da usina e a etapa selecionada; o formulário mostra esse valor estimado e a eficiência prevista. Após salvar, o histórico é atualizado.
+O formulário lista apenas inversores `active`. Para registrar, informa inversor, data, etapa, geração real (kWh) e observação opcional. A geração esperada usa a potência DC individual do inversor e é calculada novamente pelo backend; o valor exibido no formulário é apenas uma prévia.
 
-O histórico exibe os valores e o status calculado. Pode ser filtrado por cliente, etapa e status; uma leitura também pode ser excluída. Não há edição de leitura nem impedimento de registrar mais de uma leitura para o mesmo cliente, data ou etapa.
+O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiência, status e observações. Pode ser filtrado por cliente, etapa e status. Uma combinação inversor + etapa aceita somente uma leitura; o banco rejeita duplicatas. Leituras não podem anteceder a ativação da planta.
 
-### 3.3 Clientes & Prazos
+### 3.3 Clientes, plantas e inversores
 
-Permite cadastrar uma usina com nome do cliente, data da venda, potência (kWp), data de ativação, modelo do inversor (opcional) e observações (opcionais). Data da venda é obrigatória para novos cadastros; registros antigos sem essa informação são exibidos sem data. O nome precisa ser único segundo a restrição do banco.
+**Cliente**: nome/razão social e CPF ou CNPJ válido. CPF é normalizado para dígitos; CNPJ é normalizado para letras maiúsculas e dígitos, permitindo o formato alfanumérico. A listagem apresenta somente os dois últimos caracteres do documento.
 
-A tabela de agenda mostra as datas de venda e ativação, as datas calculadas para fim do ciclo de 7 dias, 6 meses e 1 ano; quantos dos sete marcos diários têm ao menos uma leitura; e o status dos marcos de 6 meses e 1 ano. É possível excluir uma usina; as leituras vinculadas também são excluídas pelo banco.
+**Planta/projeto**: associada a um cliente; tem nome funcional (por exemplo, `Residência`, `Açaíteria`), data de venda e uma data de ativação opcional. O nome da planta é único apenas dentro daquele cliente.
+
+**Inversor**: associado a uma planta; exige fabricante, modelo e capacidade DC em kWp. O status inicial pode ser `Planejado` ou `Instalado`. Número de série é opcional enquanto planejado e obrigatório ao instalar. Fabricante + SN não pode repetir, sem diferença entre maiúsculas e minúsculas.
+
+Quando a vistoria/liberação ocorrer, registrar a data de ativação da planta. Isso ativa automaticamente os inversores já instalados. Inversores planejados não são ativados automaticamente. Um inversor instalado em uma planta já ativa precisa ser ativado explicitamente. Somente inversores ativos recebem leituras. Um equipamento pode ser desativado, preservando suas leituras históricas.
+
+Excluir um cliente também remove plantas, inversores e leituras associados (cascata do banco). A interface pede confirmação antes da exclusão.
 
 ## 4. Regras de negócio
 
-### 4.1 Eficiência e status da leitura
+### 4.1 Estimativa, eficiência e status
 
 ```text
-eficiência = geração real (kWh) / geração esperada (kWh)
-```
-
-O backend calcula a geração esperada com base em `capacity_kwp`, sem aceitar um valor informado pelo formulário:
-
-```text
-geração mensal estimada = capacity_kwp × 114 kWh
+geração mensal estimada = potência DC do inversor (kWp) × 114 kWh
 geração diária estimada = geração mensal estimada / 30
-etapa Dia 1 a Dia 7 = geração diária estimada
-etapa 6 Meses = geração mensal estimada × 6
-etapa 1 Ano = geração mensal estimada × 12
+Dia 1 a Dia 7 = geração diária estimada
+6 Meses = geração mensal estimada × 6
+1 Ano = geração mensal estimada × 12
+eficiência = geração real / geração esperada
 ```
 
-O cálculo é armazenado em `readings.expected_kwh` ao registrar a leitura. Leituras antigas não são recalculadas; cada registro preserva a estimativa usada no momento em que foi criado.
-
-O frontend apresenta a eficiência como percentual; a API retorna `efficiency` como proporção (por exemplo, `0.85` representa `85%`).
+`expected_kwh` é salvo na leitura como snapshot. Alterações posteriores na potência não mudam as leituras existentes. O backend não aceita geração esperada enviada pelo frontend.
 
 | Eficiência | Status |
 | --- | --- |
@@ -68,95 +65,59 @@ O frontend apresenta a eficiência como percentual; a API retorna `efficiency` c
 | `>= 0.70` e `< 0.85` | `Atenção` |
 | `< 0.70` | `Alerta Crítico` |
 
-A geração esperada deve ser maior que zero e a geração real deve ser zero ou maior.
+Uma leitura crítica prevalece sobre as outras leituras do mesmo inversor ao calcular a situação geral. Uma planta ou cliente agrega o estado dos equipamentos sem somar ou tirar média da geração de inversores diferentes.
 
-### 4.2 Situação geral do cliente
+### 4.2 Estados dos equipamentos
 
-Calculada a partir das leituras existentes, nesta ordem de precedência:
+| Estado persistido | Significado e regras |
+| --- | --- |
+| `planned` | Planejado; pode ainda não ter SN e não aceita leituras. |
+| `installed` | Instalado/aguardando vistoria; exige fabricante, modelo e SN; não aceita leituras. |
+| `active` | Ativo; SN e data de ativação da planta são obrigatórios; pode receber leituras. |
+| `decommissioned` | Desativado; sem novas leituras e com histórico preservado. |
 
-1. Pelo menos uma leitura crítica: `Verificar Usina`.
-2. Caso contrário, pelo menos uma leitura em atenção: `Acompanhar`.
-3. Caso contrário, havendo leitura: `Normal`.
-4. Sem leituras: `Sem Leituras`.
+Transições suportadas: `planned → installed → active → decommissioned`; `installed → decommissioned` também é permitido. `decommissioned` é terminal. Ativar a planta muda automaticamente seus inversores `installed` para `active`.
 
-Uma leitura crítica prevalece mesmo se as demais forem `OK`.
+### 4.3 Datas e marcos
 
-### 4.3 Datas e conclusão dos marcos
+- A data de ativação não pode anteceder a data de venda.
+- Leituras precisam ser datas válidas no formato `YYYY-MM-DD` e não podem ser anteriores à ativação.
+- Fim do ciclo inicial: ativação + 6 dias.
+- Marcos de 6 e 12 meses são calculados em UTC e ajustados para o último dia do mês quando o dia original não existe no mês resultante.
+- Cada marco fica `Concluído` se houver leitura naquela etapa; sem leitura, fica `Pendente Hoje` quando a data atual alcança o marco, ou `Aguardando Prazo` antes disso.
+- Uma combinação inversor + etapa só pode ser registrada uma vez.
 
-- Fim do ciclo inicial: data de ativação + 6 dias.
-- Marco de 6 meses: data de ativação + 6 meses, calculados em UTC.
-- Marco de 1 ano: data de ativação + 12 meses, calculados em UTC.
-- Se o dia da data original não existir no mês resultante, o cálculo atual do JavaScript transborda para os dias do mês seguinte; ele não ajusta para o último dia do mês.
-- O marco de 6 meses ou 1 ano fica `Concluído` se houver pelo menos uma leitura naquela etapa, independentemente da data da leitura.
-- Sem leitura, fica `Pendente Hoje` quando a data atual for igual ou posterior à data do marco; antes disso, `Aguardando Prazo`.
-- Dias concluídos conta os nomes de etapas distintas entre `Dia 1` e `Dia 7` que possuam leitura. Leituras repetidas da mesma etapa contam como um único dia nesse indicador.
-- As médias de eficiência incluem todos os registros da etapa/período correspondente. Duplicatas não são removidas da média.
-
-As datas usam formato `YYYY-MM-DD`. Para comparar com os prazos, o backend usa a data atual em UTC (`toISOString`). A validação da API confere o formato da data, mas não valida se o dia existe no calendário.
-
-## 5. Dados persistidos
-
-Banco SQLite `solar_monitoring.db`, inicializado pelo backend:
-
-### `clients`
-
-- `id`: identificador.
-- `name`: nome único e obrigatório.
-- `sale_date`: data da venda (`YYYY-MM-DD`); obrigatória ao criar novos clientes. Clientes existentes antes da migração ficam com `NULL` até que a informação seja conhecida.
-- `capacity_kwp`: potência positiva em kWp.
-- `activation_date`: data de ativação.
-- `inverter_model`, `notes`: texto opcional (armazenado como string vazia quando não informado).
-- `created_at`: data/hora de criação gerada pelo SQLite.
-
-### `readings`
-
-- `id`: identificador.
-- `client_id`: referência a `clients`; exclusão do cliente remove suas leituras (`ON DELETE CASCADE`).
-- `reading_date`, `stage`: data e etapa do acompanhamento.
-- `expected_kwh`: valor maior que zero; `actual_kwh`: valor zero ou maior.
-- `observations`: observação opcional.
-- `created_at`: data/hora de criação gerada pelo SQLite.
-
-As etapas permitidas são `Dia 1`, `Dia 2`, `Dia 3`, `Dia 4`, `Dia 5`, `Dia 6`, `Dia 7`, `6 Meses` e `1 Ano`. Quando a tabela de clientes está vazia, a inicialização insere dados de demonstração e leituras; isso deve ser considerado antes de reutilizar essa inicialização em um ambiente real.
-
-## 6. API HTTP
+## 5. API HTTP
 
 Prefixo: `/api`. Respostas em JSON.
 
-| Método e caminho | Finalidade | Resultado principal |
-| --- | --- | --- |
-| `GET /api/health` | Verificar disponibilidade da API | `{ "status": "ok", "timestamp": "..." }` |
-| `GET /api/clients` | Listar clientes com métricas, datas e status calculados | Lista de resumos de cliente |
-| `POST /api/clients` | Cadastrar cliente | `201` e cliente criado |
-| `DELETE /api/clients/:id` | Excluir cliente e leituras relacionadas | `{ "deleted": true }` |
-| `GET /api/readings` | Listar leituras com nome do cliente, eficiência e status | Lista ordenada por data e ID decrescentes |
-| `POST /api/readings` | Registrar leitura | `201` e leitura com eficiência/status |
-| `DELETE /api/readings/:id` | Excluir leitura | `{ "deleted": true }` |
+| Método e caminho | Finalidade |
+| --- | --- |
+| `GET /api/health` | Verificar disponibilidade. |
+| `GET /api/clients` | Listar clientes com plantas, inversores e resumos; documento mascarado. |
+| `POST /api/clients` | Criar cliente com `name`, `document_type` (`CPF`/`CNPJ`) e `document_number`. |
+| `DELETE /api/clients/:id` | Excluir cliente e a hierarquia relacionada. |
+| `GET /api/plants` | Listar plantas. |
+| `POST /api/plants` | Criar planta com `client_id`, `name` e `sale_date`. |
+| `PATCH /api/plants/:id/activate` | Ativar planta com `activation_date`; ativa inversores instalados. |
+| `GET /api/inverters` | Listar inversores. |
+| `POST /api/inverters` | Criar inversor com `plant_id`, fabricante, modelo, `dc_capacity_kwp`, status inicial e SN condicional ao status. |
+| `PATCH /api/inverters/:id/status` | Atualizar status; envia `status` e, ao instalar, `serial_number`. |
+| `GET /api/readings` | Listar leituras com eficiência e status calculados. |
+| `POST /api/readings` | Criar leitura com `inverter_id`, data, etapa, geração real e observações. |
+| `DELETE /api/readings/:id` | Excluir leitura. |
 
-`GET /api/readings` aceita os filtros opcionais `clientId`, `stage` e `status`. O valor `ALL` desativa o filtro correspondente. O filtro `status` é aplicado após buscar os registros no backend.
+`GET /api/readings` aceita `clientId`, `stage` e `status`; `ALL` desativa o filtro correspondente. Erros de validação retornam `400`, entidades ausentes `404`, conflitos de unicidade/estado `409` e falhas inesperadas `500`.
 
-Validações de cadastro/leitura retornam status HTTP `400` para dados inválidos, `404` para cliente ou registro inexistente quando aplicável e `409` para nome de cliente duplicado. `POST /api/clients` requer `sale_date` no corpo da requisição, como data `YYYY-MM-DD`. Erros inesperados de consulta/gravação retornam `500`.
-
-`POST /api/readings` recebe cliente, data, etapa, geração real e observação opcional. `expected_kwh` não precisa ser enviado: o backend busca `capacity_kwp` do cliente e calcula a estimativa automaticamente de acordo com a etapa.
-
-## 7. Arquitetura e pontos de entrada
+## 6. Arquitetura e pontos de entrada
 
 - Frontend: React + TypeScript + Vite. `frontend/src/App.tsx` coordena abas, estado e chamadas HTTP; `frontend/src/components/` implementa cada tela.
-- Backend: Express + TypeScript. `backend/src/app.ts` configura o Express; `backend/src/server.ts` inicializa o banco e inicia o servidor.
-- Rotas HTTP: `backend/src/routes/`; adaptadores de requisição/resposta: `backend/src/controllers/`.
-- Regras de domínio e cálculos de eficiência, prazos e resumo: `backend/src/domain/monitoring.ts`.
-- Persistência: SQLite com `better-sqlite3`; conexão, schema e dados de demonstração ficam em `backend/src/infra/database.ts`, e consultas SQL ficam em `backend/src/infra/repositories/`.
-- Tipos compartilhados pelo frontend: `frontend/src/types.ts`. O backend define seus tipos localmente; não há contrato compartilhado ou geração automática de cliente API.
-- No modo desenvolvimento, `frontend/vite.config.ts` encaminha `/api` para `http://localhost:4000`.
+- Backend: Express + TypeScript. `backend/src/app.ts` compõe as rotas; `backend/src/server.ts` inicializa o banco e inicia o servidor.
+- Rotas HTTP: `backend/src/routes/`; controladores/adaptadores HTTP: `backend/src/controllers/`.
+- Regras de documento, estágios, geração e resumo por inversor: `backend/src/domain/monitoring.ts`.
+- Persistência: `backend/src/infra/database.ts` contém conexão, schema e seed; `backend/src/infra/repositories/` contém as consultas parametrizadas.
+- O contrato do frontend está em `frontend/src/types.ts`. Tipos ainda são mantidos separadamente; não há geração automática de cliente.
 
-## 8. Considerações para futura integração ao ERP
+## 7. Integração futura com ERP
 
-Esta aplicação serve como referência de fluxo e regras, não como módulo pronto para produção. Na migração, avaliar:
-
-1. Mapear `clients` para o cadastro de clientes/instalações já existente no ERP, evitando duplicar entidades e definindo o identificador de relacionamento.
-2. Preservar as regras de eficiência e limiares, mas confirmar com a área de negócio que os limites e a precedência de status são os desejados.
-3. Definir se uma etapa pode ter vários registros e como selecionar ou agregar leituras para o painel e a conclusão de prazos.
-4. Substituir o seed de demonstração e SQLite pela persistência e estratégia de migração do ERP.
-5. Incluir autenticação, autorização, isolamento por empresa/unidade, trilha de auditoria e tratamento de exclusões conforme as regras do ERP.
-6. Definir notificações/tarefas de prazo como funcionalidade separada: hoje a agenda apenas calcula e apresenta os status.
-7. Validar formato, fuso horário e política de datas dos marcos, sobretudo ao integrar dados de outras regiões ou sistemas.
+Usar os IDs internos como chaves das relações. Mapear identificadores externos por integração definida pelo ERP; não usar CPF/CNPJ, nome de planta ou SN como chave estrangeira. Em ambiente integrado, exigir autenticação/autorização, isolamento de dados, auditoria, política de retenção e proteção de dados pessoais. SQLite e o seed são apropriados ao protótipo, não uma implantação multiusuário de produção.

@@ -1,25 +1,79 @@
 import { Request, Response } from 'express';
-import { summarizeClient } from '../domain/monitoring';
+import {
+  ClientRecord,
+  OverallStatus,
+  isValidDocument,
+  normalizeDocument,
+  summarizeInverter,
+  summarizeStatuses
+} from '../domain/monitoring';
 import {
   deleteClientById,
   findAllClients,
-  findReadingsForClientSummaries,
+  findClientById,
   insertClient
 } from '../infra/repositories/clients.repository';
+import { findAllPlants } from '../infra/repositories/plants.repository';
+import { findAllInverters } from '../infra/repositories/inverters.repository';
+import { findReadingsForInverterSummaries } from '../infra/repositories/readings.repository';
+
+function maskDocument(document: string): string {
+  return `${'•'.repeat(Math.max(0, document.length - 2))}${document.slice(-2)}`;
+}
+
+function publicClient(client: ClientRecord) {
+  const { document_number, ...fields } = client;
+  return { ...fields, document_masked: maskDocument(document_number) };
+}
 
 export function listClients(_req: Request, res: Response) {
   try {
     const clients = findAllClients();
-    const readings = findReadingsForClientSummaries();
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const enriched = clients.map((client) =>
-      summarizeClient(
-        client,
-        readings.filter((reading) => reading.client_id === client.id),
-        todayIso
-      )
+    const plants = findAllPlants();
+    const inverters = findAllInverters();
+    const readings = findReadingsForInverterSummaries();
+    const today = new Date().toISOString().slice(0, 10);
+
+    return res.json(
+      clients.map((client) => {
+        const clientPlants = plants
+          .filter((plant) => plant.client_id === client.id)
+          .map((plant) => {
+            const plantInverters = inverters
+              .filter((inverter) => inverter.plant_id === plant.id)
+              .map((inverter) =>
+                summarizeInverter(
+                  inverter,
+                  plant.activation_date,
+                  readings.filter((reading) => reading.inverter_id === inverter.id),
+                  today
+                )
+              );
+            const capacity = plantInverters.reduce((total, inverter) => total + inverter.dc_capacity_kwp, 0);
+            return {
+              ...plant,
+              total_capacity_kwp: Number(capacity.toFixed(2)),
+              overall_status: summarizeStatuses(
+                plantInverters.map((inverter) => inverter.overall_status)
+              ),
+              inverters: plantInverters
+            };
+          });
+        const inverterStatuses: OverallStatus[] = clientPlants.flatMap((plant) =>
+          plant.inverters.map((inverter) => inverter.overall_status)
+        );
+        const totalCapacity = clientPlants.reduce(
+          (total, plant) => total + plant.total_capacity_kwp,
+          0
+        );
+        return {
+          ...publicClient(client),
+          total_capacity_kwp: Number(totalCapacity.toFixed(2)),
+          overall_status: summarizeStatuses(inverterStatuses),
+          plants: clientPlants
+        };
+      })
     );
-    return res.json(enriched);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Erro ao buscar clientes.' });
@@ -28,50 +82,42 @@ export function listClients(_req: Request, res: Response) {
 
 export function createClient(req: Request, res: Response) {
   try {
-    const {
-      name,
-      sale_date,
-      capacity_kwp,
-      activation_date,
-      inverter_model = '',
-      notes = ''
-    } = req.body;
-    if (!name || typeof name !== 'string' || !name.trim()) {
+    const { name, document_type, document_number } = req.body;
+    if (typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ error: 'Nome do cliente é obrigatório.' });
     }
-
-    const capacity = Number(capacity_kwp);
-    if (!capacity || capacity <= 0) {
-      return res.status(400).json({ error: 'Potência (kWp) deve ser maior que zero.' });
+    if (document_type !== 'CPF' && document_type !== 'CNPJ') {
+      return res.status(400).json({ error: 'Tipo de documento deve ser CPF ou CNPJ.' });
     }
-    if (!activation_date || !/^\d{4}-\d{2}-\d{2}$/.test(activation_date)) {
-      return res.status(400).json({ error: 'Data de ativação inválida (use YYYY-MM-DD).' });
+    if (typeof document_number !== 'string') {
+      return res.status(400).json({ error: 'CPF/CNPJ é obrigatório.' });
     }
-    if (!sale_date || !/^\d{4}-\d{2}-\d{2}$/.test(sale_date)) {
-      return res.status(400).json({ error: 'Data de venda inválida (use YYYY-MM-DD).' });
+    const normalizedDocument = normalizeDocument(document_type, document_number);
+    if (!isValidDocument(document_type, normalizedDocument)) {
+      return res.status(400).json({ error: `${document_type} inválido.` });
     }
 
     const created = insertClient({
       name: name.trim(),
-      sale_date,
-      capacity_kwp: capacity,
-      activation_date,
-      inverter_model: String(inverter_model).trim(),
-      notes: String(notes).trim()
+      document_type,
+      document_number: normalizedDocument
     });
-    return res.status(201).json(created);
+    return res.status(201).json(publicClient(created));
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Erro ao criar cliente';
+    const message = err instanceof Error ? err.message : 'Erro ao criar cliente.';
     if (message.includes('UNIQUE')) {
-      return res.status(409).json({ error: 'Já existe um cliente cadastrado com esse nome.' });
+      return res.status(409).json({ error: 'Já existe um cliente com esse CPF/CNPJ.' });
     }
-    return res.status(500).json({ error: message });
+    console.error(err);
+    return res.status(500).json({ error: 'Erro ao criar cliente.' });
   }
 }
 
 export function deleteClient(req: Request, res: Response) {
   const id = Number(req.params.id);
-  if (!id) return res.status(400).json({ error: 'ID inválido.' });
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'ID inválido.' });
+  }
 
   const changes = deleteClientById(id);
   if (changes === 0) return res.status(404).json({ error: 'Cliente não encontrado.' });

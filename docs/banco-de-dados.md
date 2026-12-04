@@ -2,90 +2,122 @@
 
 ## 1. Visão geral
 
-O backend usa SQLite por meio da biblioteca `better-sqlite3`. O arquivo do banco é `backend/solar_monitoring.db`, criado e inicializado quando o backend inicia. A conexão e a definição do schema estão em `backend/src/infra/database.ts`.
+O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `1`).
 
-O banco possui duas tabelas: `clients` (clientes/usinas) e `readings` (leituras de geração). Eficiência, status, médias, contagem de dias e datas dos marcos não são armazenados: são calculados pela API a partir dos dados persistidos.
-
-## 2. Relacionamento
+## 2. Relacionamentos
 
 ```text
-clients (1) ──────── (N) readings
-                 client_id
+clients (1) ── (N) plants (1) ── (N) inverters (1) ── (N) readings
 ```
 
-Uma usina pode ter várias leituras. Toda leitura pertence a um cliente existente. A exclusão do cliente remove suas leituras relacionadas por meio de `ON DELETE CASCADE`.
+- Um cliente pode ter várias plantas/projetos.
+- Uma planta pode ter vários inversores; a data de ativação é compartilhada no nível da planta.
+- Cada inversor guarda sua potência DC, fabricante, modelo, SN e estado operacional.
+- Cada leitura referencia um único inversor. Exclusões em cascata removem descendentes; desativar um inversor, em vez de excluir, preserva seu histórico.
 
-## 3. Tabela `clients`
+## 3. Tabelas
 
-Armazena o cadastro básico de cada cliente/usina.
+### `clients`
 
-| Coluna | Tipo SQLite | Regras e finalidade |
+| Coluna | Tipo | Regras e finalidade |
 | --- | --- | --- |
 | `id` | `INTEGER` | Chave primária autoincremental. |
-| `name` | `TEXT` | Obrigatório e único; nome do cliente. |
-| `sale_date` | `TEXT` | Data da venda no formato `YYYY-MM-DD`; novos cadastros informam esse valor. Pode ser `NULL` em cadastros anteriores à inclusão da coluna. |
-| `capacity_kwp` | `REAL` | Obrigatório e maior que zero; potência da usina em kWp. |
-| `activation_date` | `TEXT` | Obrigatório; data de ativação, usada para calcular os prazos. |
-| `inverter_model` | `TEXT` | Opcional; padrão `''` (string vazia). |
-| `notes` | `TEXT` | Observações da usina; padrão `''`. |
-| `created_at` | `TEXT` | Data/hora de criação gerada pelo SQLite com `CURRENT_TIMESTAMP`. |
+| `name` | `TEXT` | Nome/razão social obrigatório. |
+| `document_type` | `TEXT` | Obrigatório; `CPF` ou `CNPJ`. |
+| `document_number` | `TEXT` | Documento normalizado; CPF em dígitos, CNPJ em letras maiúsculas/dígitos. |
+| `created_at` | `TEXT` | Timestamp SQLite. |
 
-O banco não define um índice adicional para `name`; a restrição `UNIQUE` garante a unicidade.
+`UNIQUE(document_type, document_number)` impede documento duplicado do mesmo tipo. O backend valida dígitos verificadores antes da inserção. CPF/CNPJ são dados pessoais; o endpoint de listagem retorna somente uma máscara, nunca o valor completo.
 
-## 4. Tabela `readings`
+### `plants`
 
-Armazena cada registro de geração informado para uma etapa de acompanhamento.
-
-| Coluna | Tipo SQLite | Regras e finalidade |
+| Coluna | Tipo | Regras e finalidade |
 | --- | --- | --- |
-| `id` | `INTEGER` | Chave primária autoincremental. |
-| `client_id` | `INTEGER` | Obrigatório; chave estrangeira para `clients.id`. |
-| `reading_date` | `TEXT` | Obrigatório; data do registro. |
-| `stage` | `TEXT` | Obrigatório; deve corresponder a uma das etapas permitidas listadas abaixo. |
-| `expected_kwh` | `REAL` | Obrigatório e maior que zero; geração estimada em kWh, calculada pelo backend a partir da potência do cliente e da etapa quando a leitura é registrada. |
-| `actual_kwh` | `REAL` | Obrigatório e maior ou igual a zero; geração real em kWh. |
-| `observations` | `TEXT` | Observações; padrão `''`. |
-| `created_at` | `TEXT` | Data/hora de criação gerada pelo SQLite com `CURRENT_TIMESTAMP`. |
+| `id` | `INTEGER` | Chave primária. |
+| `client_id` | `INTEGER` | FK `clients.id`, `ON DELETE CASCADE`. |
+| `name` | `TEXT` | Rótulo funcional obrigatório. Único por cliente (`UNIQUE(client_id, name)`). |
+| `sale_date` | `TEXT` | Data da venda obrigatória (`YYYY-MM-DD`). |
+| `activation_date` | `TEXT` | Data de ativação; `NULL` enquanto aguarda vistoria/liberação. |
+| `created_at` | `TEXT` | Timestamp SQLite. |
 
-Etapas permitidas pelo `CHECK` da tabela:
+### `inverters`
 
-- `Dia 1`, `Dia 2`, `Dia 3`, `Dia 4`, `Dia 5`, `Dia 6` e `Dia 7`
-- `6 Meses`
-- `1 Ano`
+| Coluna | Tipo | Regras e finalidade |
+| --- | --- | --- |
+| `id` | `INTEGER` | Chave primária. |
+| `plant_id` | `INTEGER` | FK `plants.id`, `ON DELETE CASCADE`. |
+| `manufacturer` | `TEXT` | Fabricante obrigatório. |
+| `model` | `TEXT` | Modelo obrigatório. |
+| `serial_number` | `TEXT` | SN; pode ser `NULL` somente enquanto `planned`. |
+| `dc_capacity_kwp` | `REAL` | Potência DC atribuída ao inversor; maior que zero. |
+| `status` | `TEXT` | Um de `planned`, `installed`, `active`, `decommissioned`; padrão `planned`. |
+| `created_at` | `TEXT` | Timestamp SQLite. |
 
-Não há restrição única por cliente/data/etapa: podem existir várias leituras para a mesma combinação. A aplicação inclui todas as leituras nas médias correspondentes, enquanto a contagem de dias considera cada etapa diária apenas uma vez.
+Um índice único parcial `unique_inverter_manufacturer_serial` aplica unicidade a fabricante + SN, sem diferenciar caixa e ignorando SN nulo/vazio. `installed`, `active` e `decommissioned` exigem fabricante, modelo e SN. A API controla as transições e exige planta ativada para status `active`.
 
-## 5. Integridade, índices e configuração
+### `readings`
 
-- `PRAGMA foreign_keys = ON` ativa a verificação de chaves estrangeiras na conexão.
-- `PRAGMA journal_mode = WAL` configura o modo de journal WAL do SQLite.
-- `idx_readings_client` indexa `readings.client_id`, usado para consultas por cliente e relacionamento.
-- `idx_readings_stage` indexa `readings.stage`, usado em consultas por etapa.
-- Não há índice explícito para `reading_date` ou `created_at`.
-- A API valida vários dados antes de gravar, mas o banco não possui `CHECK` de formato/calendário para `activation_date` ou `reading_date`. Datas são armazenadas como texto; o formato esperado pela aplicação é `YYYY-MM-DD`.
+| Coluna | Tipo | Regras e finalidade |
+| --- | --- | --- |
+| `id` | `INTEGER` | Chave primária. |
+| `inverter_id` | `INTEGER` | FK `inverters.id`, `ON DELETE CASCADE`. |
+| `reading_date` | `TEXT` | Data válida `YYYY-MM-DD`, não anterior à ativação da planta. A regra é validada na API. |
+| `stage` | `TEXT` | `Dia 1` a `Dia 7`, `6 Meses` ou `1 Ano`; restrito por `CHECK`. |
+| `expected_kwh` | `REAL` | Snapshot positivo calculado pelo backend com a capacidade individual. |
+| `actual_kwh` | `REAL` | Geração real, zero ou maior. |
+| `observations` | `TEXT` | Texto opcional; padrão vazio. |
+| `created_at` | `TEXT` | Timestamp SQLite. |
 
-A estimativa armazenada em `readings.expected_kwh` é um snapshot do cálculo feito no registro. Alterações futuras na capacidade do cliente não recalculam leituras já existentes.
+`UNIQUE(inverter_id, stage)` permite no máximo uma leitura por equipamento e etapa. Somente inversores ativos podem receber leituras; essa condição, bem como a comparação com a data de ativação, é verificada pela API.
 
-## 6. Inicialização e dados de demonstração
+## 4. Campos calculados
 
-`initDatabase()` cria as tabelas e os índices usando `IF NOT EXISTS`. Se `clients` estiver vazia, insere quatro clientes de demonstração e suas leituras iniciais. As leituras desse conjunto são inseridas dentro de uma transação.
+Não são persistidos como colunas:
 
-Consequências:
+- Geração esperada de cada etapa, eficiência e classificação de leitura (`OK`, `Atenção`, `Alerta Crítico`).
+- Métricas do inversor (média dos Dias 1–7, eficiência dos marcos, contagem de etapas e status).
+- Totais de capacidade e status agregado de planta/cliente.
+- Datas de fim de ciclo e prazos de 6/12 meses.
 
-- Em uma instalação nova, o banco começa preenchido com dados de demonstração.
-- Se houver pelo menos um cliente, a rotina não insere novamente esse conjunto.
-- Na inicialização, se `clients.sale_date` ainda não existir, o backend adiciona a coluna com `ALTER TABLE`. Os clientes existentes recebem `NULL`, pois a data de venda real é desconhecida; nenhum dado é sobrescrito.
-- A migração de `sale_date` é aditiva e idempotente, mas o projeto ainda não possui um mecanismo geral de versionamento de schema.
-- Antes de reutilizar o código no ERP ou em produção, remova ou torne configurável o seed e adote migrações controladas.
+Fórmula para snapshot da leitura:
 
-## 7. Campos calculados que não são persistidos
+```text
+mensal = dc_capacity_kwp × 114
+diária (Dia 1–7) = mensal / 30
+6 Meses = mensal × 6
+1 Ano = mensal × 12
+```
 
-Os seguintes dados são produzidos pela API/frontend e não correspondem a colunas:
+Alterar a potência do inversor não recalcula leituras anteriores.
 
-- `efficiency` e `status` de cada leitura.
-- Situação geral do cliente.
-- Média de eficiência dos Dias 1–7 e eficiências de 6 meses e 1 ano.
-- Datas calculadas do fim do ciclo de 7 dias, 6 meses e 1 ano.
-- Status de prazo e quantidade de etapas diárias concluídas.
+## 5. Integridade e lifecycle
 
-Assim, ao migrar dados, esses valores podem ser recalculados a partir das tabelas, respeitando as regras funcionais descritas em [funcionalidades.md](funcionalidades.md).
+- `PRAGMA foreign_keys = ON` ativa validação de FKs.
+- A ativação da planta promove inversores `installed` para `active` dentro da mesma transação.
+- Inversores planejados não são promovidos automaticamente. Equipamentos instalados após ativar a planta exigem ativação explícita.
+- Um equipamento desativado não aceita leituras novas; os registros existentes continuam associados a ele.
+- A eficiência agregada não deve somar produções ou expectativas de equipamentos distintos. Cada inversor é avaliado separadamente; estados podem ser agregados para exibição.
+
+## 6. Inicialização, seed e dados existentes
+
+Uma base vazia recebe dados fictícios demonstrativos com dois clientes, múltiplas plantas, múltiplos inversores e leituras iniciais. Os documentos e SNs do seed são fictícios e não representam clientes reais.
+
+Uma base da versão atual (`user_version = 1`) é preservada. Bases desconhecidas são rejeitadas para evitar alteração acidental. A versão anterior do protótipo tinha as tabelas `clients` e `readings` no modelo antigo. Como esse modelo não contém documento de cliente nem relações confiáveis de planta/inversor, sua recriação é destrutiva e requer duas proteções:
+
+1. Confirme que é uma base local de demonstração e faça cópia de segurança.
+2. Inicialize uma vez com `SOLAR_MONITORING_RESET_LEGACY_DEMO=true`.
+
+Exemplo PowerShell, na pasta `backend`:
+
+```powershell
+$env:SOLAR_MONITORING_RESET_LEGACY_DEMO = 'true'
+npm run dev
+```
+
+Ao iniciar, o backend recria apenas o schema legado reconhecido e define `user_version = 1`. Não defina a variável para qualquer base que contenha dados reais; após o reset, remova a variável do terminal com `$env:SOLAR_MONITORING_RESET_LEGACY_DEMO = $null`. Uma migração de dados do legado não é implementada.
+
+## 7. Próxima evolução
+
+SQLite atende ao protótipo local. PostgreSQL pode ser avaliado para uso multiusuário/centralizado ou integração com ERP. Nessa transição, mapear os IDs internos aos IDs do ERP, configurar migrations controladas, autenticação/autorização, auditoria, backup e política de retenção.
+
+Para as regras funcionais e contratos HTTP, consulte [funcionalidades.md](funcionalidades.md) e [modelagem-clientes-plantas-inversores.md](modelagem-clientes-plantas-inversores.md).

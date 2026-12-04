@@ -1,11 +1,5 @@
 import { db } from '../database';
-import { ReadingRecord } from '../../domain/monitoring';
-
-export function findClientForReading(id: number): { id: number; capacity_kwp: number } | undefined {
-  return db.prepare('SELECT id, capacity_kwp FROM clients WHERE id = ?').get(id) as
-    | { id: number; capacity_kwp: number }
-    | undefined;
-}
+import { ClientReadingRecord, ReadingRecord } from '../../domain/monitoring';
 
 export function findReadings(filters: {
   clientId?: string | number;
@@ -14,23 +8,30 @@ export function findReadings(filters: {
   let sql = `
     SELECT
       r.id,
-      r.client_id,
+      r.inverter_id,
+      c.id AS client_id,
       c.name AS client_name,
-      c.capacity_kwp,
+      p.id AS plant_id,
+      p.name AS plant_name,
+      i.manufacturer,
+      i.model AS inverter_model,
+      i.serial_number,
+      i.dc_capacity_kwp,
       r.reading_date,
       r.stage,
       r.expected_kwh,
       r.actual_kwh,
-      r.observations,
-      r.created_at
+      r.observations
     FROM readings r
-    JOIN clients c ON c.id = r.client_id
+    JOIN inverters i ON i.id = r.inverter_id
+    JOIN plants p ON p.id = i.plant_id
+    JOIN clients c ON c.id = p.client_id
     WHERE 1=1
   `;
   const params: Array<string | number> = [];
 
   if (filters.clientId && filters.clientId !== 'ALL') {
-    sql += ' AND r.client_id = ?';
+    sql += ' AND c.id = ?';
     params.push(Number(filters.clientId));
   }
   if (filters.stage && filters.stage !== 'ALL') {
@@ -42,8 +43,15 @@ export function findReadings(filters: {
   return db.prepare(sql).all(...params) as ReadingRecord[];
 }
 
+export function findReadingsForInverterSummaries(): ClientReadingRecord[] {
+  return db.prepare(`
+    SELECT id, inverter_id, reading_date, stage, expected_kwh, actual_kwh
+    FROM readings
+  `).all() as ClientReadingRecord[];
+}
+
 export function insertReading(input: {
-  client_id: number;
+  inverter_id: number;
   reading_date: string;
   stage: string;
   expected_kwh: number;
@@ -51,10 +59,11 @@ export function insertReading(input: {
   observations: string;
 }): number {
   const result = db.prepare(`
-    INSERT INTO readings (client_id, reading_date, stage, expected_kwh, actual_kwh, observations)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO readings (
+      inverter_id, reading_date, stage, expected_kwh, actual_kwh, observations
+    ) VALUES (?, ?, ?, ?, ?, ?)
   `).run(
-    input.client_id,
+    input.inverter_id,
     input.reading_date,
     input.stage,
     input.expected_kwh,
