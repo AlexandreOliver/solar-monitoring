@@ -40,7 +40,11 @@ export interface Reading {
 export interface ClientSummary {
   id: number;
   name: string;
+  sale_date: string | null;
   capacity_kwp: number;
+  estimated_kwh_daily: number;
+  estimated_kwh_6_months: number;
+  estimated_kwh_1_year: number;
   activation_date: string;
   inverter_model: string;
   notes: string;

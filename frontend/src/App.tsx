@@ -39,7 +39,6 @@ export default function App() {
     client_id: number;
     reading_date: string;
     stage: Stage;
-    expected_kwh: number;
     actual_kwh: number;
     observations: string;
   }) {
@@ -60,6 +59,7 @@ export default function App() {
 
   async function handleCreateClient(payload: {
     name: string;
+    sale_date: string;
     capacity_kwp: number;
     activation_date: string;
     inverter_model: string;

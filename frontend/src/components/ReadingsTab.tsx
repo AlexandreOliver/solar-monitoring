@@ -11,7 +11,6 @@ interface Props {
     client_id: number;
     reading_date: string;
     stage: Stage;
-    expected_kwh: number;
     actual_kwh: number;
     observations: string;
   }) => Promise<void>;
@@ -29,7 +28,6 @@ export const ReadingsTab: React.FC<Props> = ({
   const [clientId, setClientId] = useState<string>(clients[0]?.id ? String(clients[0].id) : '');
   const [readingDate, setReadingDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [stage, setStage] = useState<Stage>('Dia 1');
-  const [expectedKwh, setExpectedKwh] = useState<string>('');
   const [actualKwh, setActualKwh] = useState<string>('');
   const [observations, setObservations] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
@@ -38,9 +36,17 @@ export const ReadingsTab: React.FC<Props> = ({
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
+  const selectedClient = clients.find((client) => String(client.id) === clientId);
+  const expectedKwh = selectedClient
+    ? stage.startsWith('Dia ')
+      ? selectedClient.estimated_kwh_daily
+      : stage === '6 Meses'
+      ? selectedClient.estimated_kwh_6_months
+      : selectedClient.estimated_kwh_1_year
+    : null;
   const previewEfficiency =
-    Number(expectedKwh) > 0 && actualKwh !== ''
-      ? ((Number(actualKwh) / Number(expectedKwh)) * 100).toFixed(1)
+    expectedKwh !== null && actualKwh !== ''
+      ? ((Number(actualKwh) / expectedKwh) * 100).toFixed(1)
       : null;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -56,11 +62,9 @@ export const ReadingsTab: React.FC<Props> = ({
         client_id: Number(clientId),
         reading_date: readingDate,
         stage,
-        expected_kwh: Number(expectedKwh),
         actual_kwh: Number(actualKwh),
         observations
       });
-      setExpectedKwh('');
       setActualKwh('');
       setObservations('');
     } catch (err: unknown) {
@@ -93,14 +97,21 @@ export const ReadingsTab: React.FC<Props> = ({
           <div>
             <h2 className="text-base font-bold text-slate-900">Nova Leitura de Geração</h2>
             <p className="text-xs text-slate-500">
-              Registre os dados do inversor por etapa (Dia 1 a Dia 7, 6 Meses ou 1 Ano)
+              A geração esperada é calculada pela potência da usina e pela etapa selecionada.
             </p>
           </div>
-          {previewEfficiency !== null && (
-            <div className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800">
-              Eficiência estimada: <span className="text-sky-800">{previewEfficiency}%</span>
-            </div>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {expectedKwh !== null && (
+              <div className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800">
+                Esperado: <span className="text-sky-800">{expectedKwh.toFixed(1)} kWh</span>
+              </div>
+            )}
+            {previewEfficiency !== null && (
+              <div className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800">
+                Eficiência estimada: <span className="text-sky-800">{previewEfficiency}%</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {errorMsg && (
@@ -109,7 +120,7 @@ export const ReadingsTab: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="lg:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">Cliente</label>
             <select
@@ -153,20 +164,6 @@ export const ReadingsTab: React.FC<Props> = ({
                 </option>
               ))}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Esperado (kWh)</label>
-            <input
-              type="number"
-              step="0.1"
-              min="0.1"
-              placeholder="Ex: 25.0"
-              value={expectedKwh}
-              onChange={(e) => setExpectedKwh(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              required
-            />
           </div>
 
           <div>

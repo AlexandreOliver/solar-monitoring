@@ -23,6 +23,7 @@ Armazena o cadastro básico de cada cliente/usina.
 | --- | --- | --- |
 | `id` | `INTEGER` | Chave primária autoincremental. |
 | `name` | `TEXT` | Obrigatório e único; nome do cliente. |
+| `sale_date` | `TEXT` | Data da venda no formato `YYYY-MM-DD`; novos cadastros informam esse valor. Pode ser `NULL` em cadastros anteriores à inclusão da coluna. |
 | `capacity_kwp` | `REAL` | Obrigatório e maior que zero; potência da usina em kWp. |
 | `activation_date` | `TEXT` | Obrigatório; data de ativação, usada para calcular os prazos. |
 | `inverter_model` | `TEXT` | Opcional; padrão `''` (string vazia). |
@@ -41,7 +42,7 @@ Armazena cada registro de geração informado para uma etapa de acompanhamento.
 | `client_id` | `INTEGER` | Obrigatório; chave estrangeira para `clients.id`. |
 | `reading_date` | `TEXT` | Obrigatório; data do registro. |
 | `stage` | `TEXT` | Obrigatório; deve corresponder a uma das etapas permitidas listadas abaixo. |
-| `expected_kwh` | `REAL` | Obrigatório e maior que zero; geração esperada em kWh. |
+| `expected_kwh` | `REAL` | Obrigatório e maior que zero; geração estimada em kWh, calculada pelo backend a partir da potência do cliente e da etapa quando a leitura é registrada. |
 | `actual_kwh` | `REAL` | Obrigatório e maior ou igual a zero; geração real em kWh. |
 | `observations` | `TEXT` | Observações; padrão `''`. |
 | `created_at` | `TEXT` | Data/hora de criação gerada pelo SQLite com `CURRENT_TIMESTAMP`. |
@@ -63,6 +64,8 @@ Não há restrição única por cliente/data/etapa: podem existir várias leitur
 - Não há índice explícito para `reading_date` ou `created_at`.
 - A API valida vários dados antes de gravar, mas o banco não possui `CHECK` de formato/calendário para `activation_date` ou `reading_date`. Datas são armazenadas como texto; o formato esperado pela aplicação é `YYYY-MM-DD`.
 
+A estimativa armazenada em `readings.expected_kwh` é um snapshot do cálculo feito no registro. Alterações futuras na capacidade do cliente não recalculam leituras já existentes.
+
 ## 6. Inicialização e dados de demonstração
 
 `initDatabase()` cria as tabelas e os índices usando `IF NOT EXISTS`. Se `clients` estiver vazia, insere quatro clientes de demonstração e suas leituras iniciais. As leituras desse conjunto são inseridas dentro de uma transação.
@@ -71,7 +74,8 @@ Consequências:
 
 - Em uma instalação nova, o banco começa preenchido com dados de demonstração.
 - Se houver pelo menos um cliente, a rotina não insere novamente esse conjunto.
-- A inicialização não contém um mecanismo de migração/versionamento do schema; `IF NOT EXISTS` não altera tabelas já existentes.
+- Na inicialização, se `clients.sale_date` ainda não existir, o backend adiciona a coluna com `ALTER TABLE`. Os clientes existentes recebem `NULL`, pois a data de venda real é desconhecida; nenhum dado é sobrescrito.
+- A migração de `sale_date` é aditiva e idempotente, mas o projeto ainda não possui um mecanismo geral de versionamento de schema.
 - Antes de reutilizar o código no ERP ou em produção, remova ou torne configurável o seed e adote migrações controladas.
 
 ## 7. Campos calculados que não são persistidos

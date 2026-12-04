@@ -1,8 +1,10 @@
 import { db } from '../database';
 import { ReadingRecord } from '../../domain/monitoring';
 
-export function findClientId(id: number): { id: number } | undefined {
-  return db.prepare('SELECT id FROM clients WHERE id = ?').get(id) as { id: number } | undefined;
+export function findClientForReading(id: number): { id: number; capacity_kwp: number } | undefined {
+  return db.prepare('SELECT id, capacity_kwp FROM clients WHERE id = ?').get(id) as
+    | { id: number; capacity_kwp: number }
+    | undefined;
 }
 
 export function findReadings(filters: {

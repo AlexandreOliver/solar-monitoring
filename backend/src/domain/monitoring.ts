@@ -9,6 +9,7 @@ export type ReadingStatus = 'OK' | 'Atenção' | 'Alerta Crítico';
 export interface ClientRecord {
   id: number;
   name: string;
+  sale_date: string | null;
   capacity_kwp: number;
   activation_date: string;
   inverter_model: string;
@@ -36,6 +37,13 @@ export function computeStatus(efficiency: number): ReadingStatus {
   if (efficiency >= 0.85) return 'OK';
   if (efficiency >= 0.70) return 'Atenção';
   return 'Alerta Crítico';
+}
+
+export function estimateExpectedKwh(capacityKwp: number, stage: Stage): number {
+  const estimatedMonthlyKwh = capacityKwp * 114;
+  if (stage.startsWith('Dia ')) return estimatedMonthlyKwh / 30;
+  if (stage === '6 Meses') return estimatedMonthlyKwh * 6;
+  return estimatedMonthlyKwh * 12;
 }
 
 export function addMonthsIso(isoDate: string, monthsToAdd: number): string {
@@ -80,6 +88,9 @@ export function summarizeClient(
 
   return {
     ...client,
+    estimated_kwh_daily: estimateExpectedKwh(client.capacity_kwp, 'Dia 1'),
+    estimated_kwh_6_months: estimateExpectedKwh(client.capacity_kwp, '6 Meses'),
+    estimated_kwh_1_year: estimateExpectedKwh(client.capacity_kwp, '1 Ano'),
     end_7_days_date: addDaysIso(client.activation_date, 6),
     date_6_months: dateSixMonths,
     date_1_year: dateOneYear,

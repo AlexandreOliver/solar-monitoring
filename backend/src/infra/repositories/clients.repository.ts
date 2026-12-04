@@ -3,7 +3,7 @@ import { ClientRecord, ClientReadingRecord } from '../../domain/monitoring';
 
 export function findAllClients(): ClientRecord[] {
   return db.prepare(`
-    SELECT id, name, capacity_kwp, activation_date, inverter_model, notes, created_at
+    SELECT id, name, sale_date, capacity_kwp, activation_date, inverter_model, notes, created_at
     FROM clients
     ORDER BY name ASC
   `).all() as ClientRecord[];
@@ -18,16 +18,18 @@ export function findReadingsForClientSummaries(): ClientReadingRecord[] {
 
 export function insertClient(input: {
   name: string;
+  sale_date: string;
   capacity_kwp: number;
   activation_date: string;
   inverter_model: string;
   notes: string;
 }) {
   const result = db.prepare(`
-    INSERT INTO clients (name, capacity_kwp, activation_date, inverter_model, notes)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT INTO clients (name, sale_date, capacity_kwp, activation_date, inverter_model, notes)
+    VALUES (?, ?, ?, ?, ?, ?)
   `).run(
     input.name,
+    input.sale_date,
     input.capacity_kwp,
     input.activation_date,
     input.inverter_model,

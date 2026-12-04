@@ -28,7 +28,14 @@ export function listClients(_req: Request, res: Response) {
 
 export function createClient(req: Request, res: Response) {
   try {
-    const { name, capacity_kwp, activation_date, inverter_model = '', notes = '' } = req.body;
+    const {
+      name,
+      sale_date,
+      capacity_kwp,
+      activation_date,
+      inverter_model = '',
+      notes = ''
+    } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ error: 'Nome do cliente é obrigatório.' });
     }
@@ -40,9 +47,13 @@ export function createClient(req: Request, res: Response) {
     if (!activation_date || !/^\d{4}-\d{2}-\d{2}$/.test(activation_date)) {
       return res.status(400).json({ error: 'Data de ativação inválida (use YYYY-MM-DD).' });
     }
+    if (!sale_date || !/^\d{4}-\d{2}-\d{2}$/.test(sale_date)) {
+      return res.status(400).json({ error: 'Data de venda inválida (use YYYY-MM-DD).' });
+    }
 
     const created = insertClient({
       name: name.trim(),
+      sale_date,
       capacity_kwp: capacity,
       activation_date,
       inverter_model: String(inverter_model).trim(),

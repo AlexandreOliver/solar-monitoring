@@ -30,15 +30,15 @@ Selecionar um cliente na tabela abre a tela **Leituras** já filtrada para ele. 
 
 ### 3.2 Leituras
 
-Permite registrar uma leitura com cliente, data, etapa, geração esperada (kWh), geração real (kWh) e observação opcional. Enquanto os valores são preenchidos, a tela mostra a eficiência estimada. Após salvar, o histórico é atualizado.
+Permite registrar uma leitura com cliente, data, etapa, geração real (kWh) e observação opcional. A geração esperada é calculada automaticamente usando a potência cadastrada da usina e a etapa selecionada; o formulário mostra esse valor estimado e a eficiência prevista. Após salvar, o histórico é atualizado.
 
 O histórico exibe os valores e o status calculado. Pode ser filtrado por cliente, etapa e status; uma leitura também pode ser excluída. Não há edição de leitura nem impedimento de registrar mais de uma leitura para o mesmo cliente, data ou etapa.
 
 ### 3.3 Clientes & Prazos
 
-Permite cadastrar uma usina com nome do cliente, potência (kWp), data de ativação, modelo do inversor (opcional) e observações (opcionais). O nome precisa ser único segundo a restrição do banco.
+Permite cadastrar uma usina com nome do cliente, data da venda, potência (kWp), data de ativação, modelo do inversor (opcional) e observações (opcionais). Data da venda é obrigatória para novos cadastros; registros antigos sem essa informação são exibidos sem data. O nome precisa ser único segundo a restrição do banco.
 
-A tabela de agenda mostra as datas calculadas para fim do ciclo de 7 dias, 6 meses e 1 ano; quantos dos sete marcos diários têm ao menos uma leitura; e o status dos marcos de 6 meses e 1 ano. É possível excluir uma usina; as leituras vinculadas também são excluídas pelo banco.
+A tabela de agenda mostra as datas de venda e ativação, as datas calculadas para fim do ciclo de 7 dias, 6 meses e 1 ano; quantos dos sete marcos diários têm ao menos uma leitura; e o status dos marcos de 6 meses e 1 ano. É possível excluir uma usina; as leituras vinculadas também são excluídas pelo banco.
 
 ## 4. Regras de negócio
 
@@ -47,6 +47,18 @@ A tabela de agenda mostra as datas calculadas para fim do ciclo de 7 dias, 6 mes
 ```text
 eficiência = geração real (kWh) / geração esperada (kWh)
 ```
+
+O backend calcula a geração esperada com base em `capacity_kwp`, sem aceitar um valor informado pelo formulário:
+
+```text
+geração mensal estimada = capacity_kwp × 114 kWh
+geração diária estimada = geração mensal estimada / 30
+etapa Dia 1 a Dia 7 = geração diária estimada
+etapa 6 Meses = geração mensal estimada × 6
+etapa 1 Ano = geração mensal estimada × 12
+```
+
+O cálculo é armazenado em `readings.expected_kwh` ao registrar a leitura. Leituras antigas não são recalculadas; cada registro preserva a estimativa usada no momento em que foi criado.
 
 O frontend apresenta a eficiência como percentual; a API retorna `efficiency` como proporção (por exemplo, `0.85` representa `85%`).
 
@@ -90,6 +102,7 @@ Banco SQLite `solar_monitoring.db`, inicializado pelo backend:
 
 - `id`: identificador.
 - `name`: nome único e obrigatório.
+- `sale_date`: data da venda (`YYYY-MM-DD`); obrigatória ao criar novos clientes. Clientes existentes antes da migração ficam com `NULL` até que a informação seja conhecida.
 - `capacity_kwp`: potência positiva em kWp.
 - `activation_date`: data de ativação.
 - `inverter_model`, `notes`: texto opcional (armazenado como string vazia quando não informado).
@@ -122,7 +135,9 @@ Prefixo: `/api`. Respostas em JSON.
 
 `GET /api/readings` aceita os filtros opcionais `clientId`, `stage` e `status`. O valor `ALL` desativa o filtro correspondente. O filtro `status` é aplicado após buscar os registros no backend.
 
-Validações de cadastro/leitura retornam status HTTP `400` para dados inválidos, `404` para cliente ou registro inexistente quando aplicável e `409` para nome de cliente duplicado. Erros inesperados de consulta/gravação retornam `500`.
+Validações de cadastro/leitura retornam status HTTP `400` para dados inválidos, `404` para cliente ou registro inexistente quando aplicável e `409` para nome de cliente duplicado. `POST /api/clients` requer `sale_date` no corpo da requisição, como data `YYYY-MM-DD`. Erros inesperados de consulta/gravação retornam `500`.
+
+`POST /api/readings` recebe cliente, data, etapa, geração real e observação opcional. `expected_kwh` não precisa ser enviado: o backend busca `capacity_kwp` do cliente e calcula a estimativa automaticamente de acordo com a etapa.
 
 ## 7. Arquitetura e pontos de entrada
 

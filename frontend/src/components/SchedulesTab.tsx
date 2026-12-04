@@ -6,6 +6,7 @@ interface Props {
   clients: ClientSummary[];
   onCreateClient: (payload: {
     name: string;
+    sale_date: string;
     capacity_kwp: number;
     activation_date: string;
     inverter_model: string;
@@ -16,6 +17,7 @@ interface Props {
 
 export const SchedulesTab: React.FC<Props> = ({ clients, onCreateClient, onDeleteClient }) => {
   const [name, setName] = useState('');
+  const [saleDate, setSaleDate] = useState('');
   const [capacityKwp, setCapacityKwp] = useState('');
   const [activationDate, setActivationDate] = useState(new Date().toISOString().slice(0, 10));
   const [inverterModel, setInverterModel] = useState('');
@@ -30,12 +32,14 @@ export const SchedulesTab: React.FC<Props> = ({ clients, onCreateClient, onDelet
     try {
       await onCreateClient({
         name,
+        sale_date: saleDate,
         capacity_kwp: Number(capacityKwp),
         activation_date: activationDate,
-        inverter_model,
+        inverter_model: inverterModel,
         notes
       });
       setName('');
+      setSaleDate('');
       setCapacityKwp('');
       setInverterModel('');
       setNotes('');
@@ -71,7 +75,7 @@ export const SchedulesTab: React.FC<Props> = ({ clients, onCreateClient, onDelet
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <div className="lg:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">Nome do Cliente</label>
             <input
@@ -93,6 +97,17 @@ export const SchedulesTab: React.FC<Props> = ({ clients, onCreateClient, onDelet
               placeholder="Ex: 7.50"
               value={capacityKwp}
               onChange={(e) => setCapacityKwp(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Data da Venda</label>
+            <input
+              type="date"
+              value={saleDate}
+              onChange={(e) => setSaleDate(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               required
             />
@@ -155,6 +170,7 @@ export const SchedulesTab: React.FC<Props> = ({ clients, onCreateClient, onDelet
               <tr>
                 <th className="px-4 py-3">Cliente</th>
                 <th className="px-3 py-3 text-right">Potência</th>
+                <th className="px-3 py-3 text-center">Venda</th>
                 <th className="px-3 py-3 text-center">Ativação</th>
                 <th className="px-3 py-3 text-center">Fim 7 Dias</th>
                 <th className="px-3 py-3 text-center">6 Meses</th>
@@ -173,6 +189,7 @@ export const SchedulesTab: React.FC<Props> = ({ clients, onCreateClient, onDelet
                     {c.inverter_model && <div className="text-xs text-slate-500">{c.inverter_model}</div>}
                   </td>
                   <td className="px-3 py-3 text-right text-slate-700">{c.capacity_kwp.toFixed(2)} kWp</td>
+                  <td className="px-3 py-3 text-center text-slate-700">{c.sale_date || '—'}</td>
                   <td className="px-3 py-3 text-center text-slate-700">{c.activation_date}</td>
                   <td className="px-3 py-3 text-center text-slate-700">{c.end_7_days_date}</td>
                   <td className="px-3 py-3 text-center text-slate-700">{c.date_6_months}</td>
@@ -212,7 +229,7 @@ export const SchedulesTab: React.FC<Props> = ({ clients, onCreateClient, onDelet
               ))}
               {clients.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-8 text-center text-slate-500">
                     Nenhum cliente cadastrado.
                   </td>
                 </tr>

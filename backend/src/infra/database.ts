@@ -12,6 +12,7 @@ export function initDatabase() {
     CREATE TABLE IF NOT EXISTS clients (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL UNIQUE,
+      sale_date TEXT,
       capacity_kwp REAL NOT NULL CHECK(capacity_kwp > 0),
       activation_date TEXT NOT NULL,
       inverter_model TEXT DEFAULT '',
@@ -38,17 +39,22 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_readings_stage ON readings(stage);
   `);
 
+  const clientColumns = db.prepare('PRAGMA table_info(clients)').all() as Array<{ name: string }>;
+  if (!clientColumns.some((column) => column.name === 'sale_date')) {
+    db.exec('ALTER TABLE clients ADD COLUMN sale_date TEXT');
+  }
+
   const countClients = db.prepare('SELECT COUNT(*) as total FROM clients').get() as { total: number };
   if (countClients.total === 0) {
     const insertClient = db.prepare(`
-      INSERT INTO clients (name, capacity_kwp, activation_date, inverter_model, notes)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO clients (name, sale_date, capacity_kwp, activation_date, inverter_model, notes)
+      VALUES (?, ?, ?, ?, ?, ?)
     `);
 
-    const joaoId = insertClient.run('João Silva', 6.6, '2026-11-25', 'Growatt 5500TL-S', 'Residencial — monitoramento Wi-Fi ativo').lastInsertRowid;
-    const mariaId = insertClient.run('Maria Souza', 10.5, '2026-06-01', 'SOFAR 10KTLX', 'Comercial — revisão semestral').lastInsertRowid;
-    const carlosId = insertClient.run('Carlos Oliveira', 8.2, '2025-12-02', 'Growatt 8000', 'Atenção à queda de eficiência no ciclo anual').lastInsertRowid;
-    const anaId = insertClient.run('Ana Costa', 5.5, '2026-12-03', 'SOFAR 5KTLX', 'Ativação recente').lastInsertRowid;
+    const joaoId = insertClient.run('João Silva', '2026-11-10', 6.6, '2026-11-25', 'Growatt 5500TL-S', 'Residencial — monitoramento Wi-Fi ativo').lastInsertRowid;
+    const mariaId = insertClient.run('Maria Souza', '2026-05-15', 10.5, '2026-06-01', 'SOFAR 10KTLX', 'Comercial — revisão semestral').lastInsertRowid;
+    const carlosId = insertClient.run('Carlos Oliveira', '2025-11-20', 8.2, '2025-12-02', 'Growatt 8000', 'Atenção à queda de eficiência no ciclo anual').lastInsertRowid;
+    const anaId = insertClient.run('Ana Costa', '2026-11-29', 5.5, '2026-12-03', 'SOFAR 5KTLX', 'Ativação recente').lastInsertRowid;
 
     const insertReading = db.prepare(`
       INSERT INTO readings (client_id, reading_date, stage, expected_kwh, actual_kwh, observations)

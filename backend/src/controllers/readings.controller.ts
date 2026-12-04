@@ -1,8 +1,8 @@
 import { Request, Response } from 'express';
-import { computeStatus, VALID_STAGES } from '../domain/monitoring';
+import { computeStatus, estimateExpectedKwh, VALID_STAGES } from '../domain/monitoring';
 import {
   deleteReadingById,
-  findClientId,
+  findClientForReading,
   findReadings,
   insertReading
 } from '../infra/repositories/readings.repository';
@@ -33,14 +33,14 @@ export function createReading(req: Request, res: Response) {
       client_id,
       reading_date,
       stage,
-      expected_kwh,
       actual_kwh,
       observations = ''
     } = req.body;
 
     const clientId = Number(client_id);
     if (!clientId) return res.status(400).json({ error: 'Selecione um cliente válido.' });
-    if (!findClientId(clientId)) {
+    const client = findClientForReading(clientId);
+    if (!client) {
       return res.status(404).json({ error: 'Cliente não encontrado.' });
     }
     if (!reading_date || !/^\d{4}-\d{2}-\d{2}$/.test(reading_date)) {
@@ -50,11 +50,8 @@ export function createReading(req: Request, res: Response) {
       return res.status(400).json({ error: 'Etapa inválida.' });
     }
 
-    const expectedKwh = Number(expected_kwh);
+    const expectedKwh = estimateExpectedKwh(client.capacity_kwp, stage);
     const actualKwh = Number(actual_kwh);
-    if (!expectedKwh || expectedKwh <= 0) {
-      return res.status(400).json({ error: 'Geração esperada (kWh) deve ser maior que zero.' });
-    }
     if (Number.isNaN(actualKwh) || actualKwh < 0) {
       return res.status(400).json({ error: 'Geração real (kWh) deve ser zero ou maior.' });
     }
