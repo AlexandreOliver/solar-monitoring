@@ -63,6 +63,30 @@ export function updateInverterStatus(input: {
   `).get(input.id) as InverterRecord | undefined;
 }
 
+export function updateInverterDetails(input: {
+  id: number;
+  manufacturer: string;
+  model: string;
+  serial_number: string | null;
+  dc_capacity_kwp: number;
+}): InverterRecord | undefined {
+  db.prepare(`
+    UPDATE inverters
+    SET manufacturer = ?, model = ?, serial_number = ?, dc_capacity_kwp = ?
+    WHERE id = ?
+  `).run(
+    input.manufacturer,
+    input.model,
+    input.serial_number,
+    input.dc_capacity_kwp,
+    input.id
+  );
+  return db.prepare(`
+    SELECT id, plant_id, manufacturer, model, serial_number, dc_capacity_kwp, status, created_at
+    FROM inverters WHERE id = ?
+  `).get(input.id) as InverterRecord | undefined;
+}
+
 export function findActiveInverterForReading(id: number): (InverterWithPlant & {
   client_id: number;
   client_name: string;

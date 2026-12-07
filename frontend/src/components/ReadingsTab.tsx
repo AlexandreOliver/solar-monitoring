@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, Filter } from 'lucide-react';
+import { Pencil, Plus, Trash2, Filter, X } from 'lucide-react';
 import { ClientSummary, Reading, STAGES, Stage } from '../types';
 
 interface Props {
@@ -14,6 +14,12 @@ interface Props {
     actual_kwh: number;
     observations: string;
   }) => Promise<void>;
+  onUpdateReading: (id: number, payload: {
+    reading_date: string;
+    stage: Stage;
+    actual_kwh: number;
+    observations: string;
+  }) => Promise<void>;
   onDeleteReading: (id: number) => Promise<void>;
 }
 
@@ -23,6 +29,7 @@ export const ReadingsTab: React.FC<Props> = ({
   selectedClientFilter,
   onChangeClientFilter,
   onCreateReading,
+  onUpdateReading,
   onDeleteReading
 }) => {
   const activeInverters = useMemo(
@@ -50,6 +57,11 @@ export const ReadingsTab: React.FC<Props> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [editingReadingId, setEditingReadingId] = useState<number | null>(null);
+  const [editReadingDate, setEditReadingDate] = useState('');
+  const [editStage, setEditStage] = useState<Stage>('Dia 1');
+  const [editActualKwh, setEditActualKwh] = useState('');
+  const [editObservations, setEditObservations] = useState('');
 
   useEffect(() => {
     if (!activeInverters.some((inverter) => String(inverter.id) === inverterId)) {
@@ -92,6 +104,31 @@ export const ReadingsTab: React.FC<Props> = ({
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar leitura');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function startEditing(reading: Reading) {
+    setEditingReadingId(reading.id);
+    setEditReadingDate(reading.reading_date);
+    setEditStage(reading.stage);
+    setEditActualKwh(String(reading.actual_kwh));
+    setEditObservations(reading.observations);
+    setErrorMsg(null);
+  }
+
+  async function handleUpdateSubmit(event: React.FormEvent, readingId: number) {
+    event.preventDefault();
+    setErrorMsg(null);
+    try {
+      await onUpdateReading(readingId, {
+        reading_date: editReadingDate,
+        stage: editStage,
+        actual_kwh: Number(editActualKwh),
+        observations: editObservations
+      });
+      setEditingReadingId(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao atualizar leitura.');
     }
   }
 
@@ -294,7 +331,8 @@ export const ReadingsTab: React.FC<Props> = ({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredReadings.map((reading) => (
-                <tr key={reading.id} className="hover:bg-slate-50">
+                <React.Fragment key={reading.id}>
+                <tr className="hover:bg-slate-50">
                   <td className="px-4 py-3 whitespace-nowrap text-slate-700">{reading.reading_date}</td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-slate-900">{reading.client_name}</div>
@@ -325,6 +363,15 @@ export const ReadingsTab: React.FC<Props> = ({
                   <td className="px-3 py-3 text-center">
                     <button
                       type="button"
+                      onClick={() => startEditing(reading)}
+                      className="mr-1 p-1.5 text-sky-700 hover:text-sky-950 rounded transition-colors"
+                      title="Editar leitura"
+                      aria-label={`Editar leitura ${reading.stage}`}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => onDeleteReading(reading.id).catch((err) => setErrorMsg(err.message))}
                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded transition-colors"
                       title="Excluir leitura"
@@ -333,6 +380,33 @@ export const ReadingsTab: React.FC<Props> = ({
                     </button>
                   </td>
                 </tr>
+                {editingReadingId === reading.id && (
+                  <tr>
+                    <td colSpan={10} className="bg-sky-50 px-4 py-3">
+                      <form onSubmit={(event) => handleUpdateSubmit(event, reading.id)} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                        <label className="text-xs font-semibold text-slate-700">Data
+                          <input type="date" value={editReadingDate} onChange={(event) => setEditReadingDate(event.target.value)} required min={clients.flatMap((client) => client.plants).find((plant) => plant.id === reading.plant_id)?.activation_date || undefined} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-700">Etapa
+                          <select value={editStage} onChange={(event) => setEditStage(event.target.value as Stage)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-sm">
+                            {STAGES.map((item) => <option key={item} value={item}>{item}</option>)}
+                          </select>
+                        </label>
+                        <label className="text-xs font-semibold text-slate-700">Geração real (kWh)
+                          <input type="number" step="0.1" min="0" value={editActualKwh} onChange={(event) => setEditActualKwh(event.target.value)} required className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-700 lg:col-span-1">Observações
+                          <input value={editObservations} onChange={(event) => setEditObservations(event.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" />
+                        </label>
+                        <div className="flex gap-2">
+                          <button className="rounded bg-sky-800 px-3 py-2 text-xs font-semibold text-white">Salvar</button>
+                          <button type="button" onClick={() => setEditingReadingId(null)} className="inline-flex items-center gap-1 rounded border border-slate-300 px-3 py-2 text-xs"><X className="h-3 w-3" />Cancelar</button>
+                        </div>
+                      </form>
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
               ))}
               {filteredReadings.length === 0 && (
                 <tr>

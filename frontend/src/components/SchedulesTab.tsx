@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { Building2, Calendar, Cable, Trash2, UserPlus } from 'lucide-react';
+import {
+  Building2,
+  Calendar,
+  Cable,
+  ChevronDown,
+  ChevronRight,
+  Pencil,
+  Trash2,
+  UserPlus,
+  X
+} from 'lucide-react';
 import {
   ClientSummary,
   DocumentType,
@@ -15,10 +25,20 @@ interface Props {
     document_type: DocumentType;
     document_number: string;
   }) => Promise<void>;
+  onUpdateClient: (id: number, payload: {
+    name: string;
+    document_type: DocumentType;
+    document_number: string;
+  }) => Promise<void>;
   onCreatePlant: (payload: {
     client_id: number;
     name: string;
     sale_date: string;
+  }) => Promise<void>;
+  onUpdatePlant: (id: number, payload: {
+    name: string;
+    sale_date: string;
+    activation_date?: string;
   }) => Promise<void>;
   onActivatePlant: (id: number, activation_date: string) => Promise<void>;
   onCreateInverter: (payload: {
@@ -29,6 +49,12 @@ interface Props {
     dc_capacity_kwp: number;
     status: 'planned' | 'installed';
   }) => Promise<void>;
+  onUpdateInverter: (id: number, payload: {
+    manufacturer: string;
+    model: string;
+    serial_number: string;
+    dc_capacity_kwp: number;
+  }) => Promise<void>;
   onUpdateInverterStatus: (
     id: number,
     status: InverterStatus,
@@ -36,6 +62,152 @@ interface Props {
   ) => Promise<void>;
   onDeleteClient: (id: number) => Promise<void>;
 }
+
+interface EditorProps {
+  onCancel: () => void;
+}
+
+const editorClass = 'mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3';
+const inputClass = 'w-full rounded border border-slate-300 bg-white px-2.5 py-2 text-sm';
+const saveClass = 'rounded bg-sky-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50';
+
+const ClientEditForm: React.FC<EditorProps & {
+  client: ClientSummary;
+  onSave: Props['onUpdateClient'];
+}> = ({ client, onSave, onCancel }) => {
+  const [name, setName] = useState(client.name);
+  const [documentType, setDocumentType] = useState(client.document_type);
+  const [documentNumber, setDocumentNumber] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(client.id, { name, document_type: documentType, document_number: documentNumber });
+      onCancel();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar cliente.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className={editorClass}>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <input aria-label="Nome do cliente" value={name} onChange={(event) => setName(event.target.value)} required className={inputClass} />
+        <select aria-label="Tipo de documento" value={documentType} onChange={(event) => setDocumentType(event.target.value as DocumentType)} className={inputClass}>
+          <option value="CPF">CPF</option><option value="CNPJ">CNPJ</option>
+        </select>
+        <input aria-label="Novo CPF/CNPJ (opcional)" value={documentNumber} onChange={(event) => setDocumentNumber(event.target.value)} placeholder={`Novo ${documentType}; vazio mantém o atual`} autoComplete="off" className={inputClass} />
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Para alterar o tipo do documento, informe também o novo CPF/CNPJ. Campo vazio mantém tipo e documento atuais.</p>
+      {error && <p className="mt-2 text-xs text-rose-700">{error}</p>}
+      <div className="mt-2 flex gap-2">
+        <button disabled={busy} className={saveClass}>{busy ? 'Salvando...' : 'Salvar cliente'}</button>
+        <button type="button" onClick={onCancel} className="inline-flex items-center gap-1 rounded border border-slate-300 px-3 py-2 text-xs"><X className="h-3 w-3" />Cancelar</button>
+      </div>
+    </form>
+  );
+};
+
+const PlantEditForm: React.FC<EditorProps & {
+  plant: PlantSummary;
+  onSave: Props['onUpdatePlant'];
+}> = ({ plant, onSave, onCancel }) => {
+  const [name, setName] = useState(plant.name);
+  const [saleDate, setSaleDate] = useState(plant.sale_date);
+  const [activationDate, setActivationDate] = useState(plant.activation_date || '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(plant.id, {
+        name,
+        sale_date: saleDate,
+        ...(plant.activation_date ? { activation_date: activationDate } : {})
+      });
+      onCancel();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar planta.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className={editorClass}>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <input aria-label="Nome da planta" value={name} onChange={(event) => setName(event.target.value)} required className={inputClass} />
+        <label className="text-xs text-slate-600">Data da venda<input aria-label="Data da venda" type="date" value={saleDate} onChange={(event) => setSaleDate(event.target.value)} required className={`${inputClass} mt-1`} /></label>
+        {plant.activation_date && (
+          <label className="text-xs text-slate-600">Data de ativação<input aria-label="Data de ativação" type="date" value={activationDate} onChange={(event) => setActivationDate(event.target.value)} required min={saleDate} className={`${inputClass} mt-1`} /></label>
+        )}
+      </div>
+      {plant.activation_date && <p className="mt-2 text-xs text-slate-500">A ativação não pode ser posterior a nenhuma leitura já registrada.</p>}
+      {error && <p className="mt-2 text-xs text-rose-700">{error}</p>}
+      <div className="mt-2 flex gap-2">
+        <button disabled={busy} className={saveClass}>{busy ? 'Salvando...' : 'Salvar planta'}</button>
+        <button type="button" onClick={onCancel} className="inline-flex items-center gap-1 rounded border border-slate-300 px-3 py-2 text-xs"><X className="h-3 w-3" />Cancelar</button>
+      </div>
+    </form>
+  );
+};
+
+const InverterEditForm: React.FC<EditorProps & {
+  inverter: InverterSummary;
+  onSave: Props['onUpdateInverter'];
+}> = ({ inverter, onSave, onCancel }) => {
+  const [manufacturer, setManufacturer] = useState(inverter.manufacturer);
+  const [model, setModel] = useState(inverter.model);
+  const [serial, setSerial] = useState(inverter.serial_number || '');
+  const [capacity, setCapacity] = useState(String(inverter.dc_capacity_kwp));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(inverter.id, {
+        manufacturer,
+        model,
+        serial_number: serial,
+        dc_capacity_kwp: Number(capacity)
+      });
+      onCancel();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar inversor.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className={editorClass}>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <input aria-label="Fabricante" value={manufacturer} onChange={(event) => setManufacturer(event.target.value)} required placeholder="Fabricante" className={inputClass} />
+        <input aria-label="Modelo" value={model} onChange={(event) => setModel(event.target.value)} required placeholder="Modelo" className={inputClass} />
+        <input aria-label="Número de série" value={serial} onChange={(event) => setSerial(event.target.value)} required={inverter.status !== 'planned'} placeholder="Número de série (SN)" className={inputClass} />
+        <input aria-label="Potência DC" type="number" step="0.01" min="0.01" value={capacity} onChange={(event) => setCapacity(event.target.value)} required placeholder="Potência DC (kWp)" className={inputClass} />
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Alterar a potência afeta estimativas futuras; leituras existentes mantêm seus snapshots.</p>
+      {error && <p className="mt-2 text-xs text-rose-700">{error}</p>}
+      <div className="mt-2 flex gap-2">
+        <button disabled={busy} className={saveClass}>{busy ? 'Salvando...' : 'Salvar inversor'}</button>
+        <button type="button" onClick={onCancel} className="inline-flex items-center gap-1 rounded border border-slate-300 px-3 py-2 text-xs"><X className="h-3 w-3" />Cancelar</button>
+      </div>
+    </form>
+  );
+};
 
 interface InverterActionsProps {
   inverter: InverterSummary;
@@ -137,9 +309,12 @@ function statusClass(status: string): string {
 export const SchedulesTab: React.FC<Props> = ({
   clients,
   onCreateClient,
+  onUpdateClient,
   onCreatePlant,
+  onUpdatePlant,
   onActivatePlant,
   onCreateInverter,
+  onUpdateInverter,
   onUpdateInverterStatus,
   onDeleteClient
 }) => {
@@ -156,6 +331,11 @@ export const SchedulesTab: React.FC<Props> = ({
   const [capacity, setCapacity] = useState('');
   const [initialStatus, setInitialStatus] = useState<'planned' | 'installed'>('planned');
   const [activationDates, setActivationDates] = useState<Record<number, string>>({});
+  const [editingClientId, setEditingClientId] = useState<number | null>(null);
+  const [editingPlantId, setEditingPlantId] = useState<number | null>(null);
+  const [editingInverterId, setEditingInverterId] = useState<number | null>(null);
+  const [expandedClients, setExpandedClients] = useState<Record<number, boolean>>({});
+  const [expandedPlants, setExpandedPlants] = useState<Record<number, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -239,6 +419,14 @@ export const SchedulesTab: React.FC<Props> = ({
 
   function getActivationDate(plant: PlantSummary): string {
     return activationDates[plant.id] || new Date().toISOString().slice(0, 10);
+  }
+
+  function toggleClient(clientId: number) {
+    setExpandedClients((current) => ({ ...current, [clientId]: !current[clientId] }));
+  }
+
+  function togglePlant(plantId: number) {
+    setExpandedPlants((current) => ({ ...current, [plantId]: !current[plantId] }));
   }
 
   return (
@@ -366,26 +554,84 @@ export const SchedulesTab: React.FC<Props> = ({
           {clients.map((client) => (
             <article key={client.id} className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-bold text-slate-900">{client.name}</h3>
-                  <p className="text-xs text-slate-500">{client.document_type}: {client.document_masked} · {client.total_capacity_kwp.toFixed(2)} kWp</p>
-                </div>
-                <button type="button" disabled={submitting} onClick={() => removeClient(client)} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-600 disabled:opacity-50" title="Excluir cliente e toda a hierarquia">
-                  <Trash2 className="h-4 w-4" /> Excluir cliente
+                <button
+                  type="button"
+                  aria-expanded={Boolean(expandedClients[client.id])}
+                  aria-controls={`client-plants-${client.id}`}
+                  onClick={() => toggleClient(client.id)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  {expandedClients[client.id] ? (
+                    <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
+                  ) : (
+                    <ChevronRight className="h-5 w-5 shrink-0 text-slate-500" />
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="truncate font-bold text-slate-900">{client.name}</h3>
+                    <p className="text-xs text-slate-500">
+                      {client.document_type}: {client.document_masked} · {client.plants.length} planta(s) ·{' '}
+                      {client.plants.reduce((count, plant) => count + plant.inverters.length, 0)} inversor(es) ·{' '}
+                      {client.total_capacity_kwp.toFixed(2)} kWp
+                    </p>
+                  </div>
                 </button>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      setExpandedClients((current) => ({ ...current, [client.id]: true }));
+                      setEditingClientId(editingClientId === client.id ? null : client.id);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs text-sky-800 hover:text-sky-950 disabled:opacity-50"
+                  >
+                    <Pencil className="h-4 w-4" /> Editar
+                  </button>
+                  <button type="button" disabled={submitting} onClick={() => removeClient(client)} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-600 disabled:opacity-50" title="Excluir cliente e toda a hierarquia">
+                    <Trash2 className="h-4 w-4" /> Excluir cliente
+                  </button>
+                </div>
               </div>
+              {editingClientId === client.id && (
+                <ClientEditForm client={client} onSave={onUpdateClient} onCancel={() => setEditingClientId(null)} />
+              )}
 
-              <div className="mt-4 space-y-4">
+              {expandedClients[client.id] && <div id={`client-plants-${client.id}`} className="mt-4 space-y-3">
                 {client.plants.map((plant) => (
-                  <div key={plant.id} className="rounded-lg border border-slate-200 p-4">
+                  <div key={plant.id} className="rounded-lg border border-slate-200 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h4 className="font-semibold text-slate-800">{plant.name}</h4>
-                        <p className="text-xs text-slate-500">
-                          Venda: {plant.sale_date} · Capacidade: {plant.total_capacity_kwp.toFixed(2)} kWp
-                        </p>
-                      </div>
+                      <button
+                        type="button"
+                        aria-expanded={Boolean(expandedPlants[plant.id])}
+                        aria-controls={`plant-inverters-${plant.id}`}
+                        onClick={() => togglePlant(plant.id)}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      >
+                        {expandedPlants[plant.id] ? (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+                        )}
+                        <div className="min-w-0">
+                          <h4 className="truncate font-semibold text-slate-800">{plant.name}</h4>
+                          <p className="text-xs text-slate-500">
+                            Venda: {plant.sale_date} · {plant.total_capacity_kwp.toFixed(2)} kWp ·{' '}
+                            {plant.inverters.length} inversor(es)
+                          </p>
+                        </div>
+                      </button>
                       <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpandedClients((current) => ({ ...current, [client.id]: true }));
+                            setExpandedPlants((current) => ({ ...current, [plant.id]: true }));
+                            setEditingPlantId(editingPlantId === plant.id ? null : plant.id);
+                          }}
+                          className="inline-flex items-center gap-1 text-xs text-sky-800 hover:text-sky-950"
+                        >
+                          <Pencil className="h-3.5 w-3.5" /> Editar
+                        </button>
                         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(plant.overall_status)}`}>
                           {plant.overall_status}
                         </span>
@@ -414,6 +660,10 @@ export const SchedulesTab: React.FC<Props> = ({
                       </div>
                     </div>
 
+                    {expandedPlants[plant.id] && <div id={`plant-inverters-${plant.id}`}>
+                    {editingPlantId === plant.id && (
+                      <PlantEditForm plant={plant} onSave={onUpdatePlant} onCancel={() => setEditingPlantId(null)} />
+                    )}
                     <div className="mt-3 overflow-x-auto">
                       <table className="w-full text-xs text-left">
                         <thead className="text-slate-500 uppercase">
@@ -427,7 +677,8 @@ export const SchedulesTab: React.FC<Props> = ({
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {plant.inverters.map((inverter) => (
-                            <tr key={inverter.id}>
+                            <React.Fragment key={inverter.id}>
+                            <tr>
                               <td className="py-2 pr-3 font-medium text-slate-800">{inverter.manufacturer} {inverter.model}</td>
                               <td className="py-2 pr-3 text-slate-600">{inverter.serial_number || 'Ainda não registrado'}</td>
                               <td className="py-2 pr-3 text-right">{inverter.dc_capacity_kwp.toFixed(2)} kWp</td>
@@ -437,6 +688,17 @@ export const SchedulesTab: React.FC<Props> = ({
                                 </span>
                               </td>
                               <td className="py-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setExpandedClients((current) => ({ ...current, [client.id]: true }));
+                                    setExpandedPlants((current) => ({ ...current, [plant.id]: true }));
+                                    setEditingInverterId(editingInverterId === inverter.id ? null : inverter.id);
+                                  }}
+                                  className="mb-1 inline-flex items-center gap-1 rounded border border-sky-200 px-2 py-1 text-xs text-sky-800 hover:bg-sky-50"
+                                >
+                                  <Pencil className="h-3 w-3" /> Editar dados
+                                </button>
                                 <InverterActions
                                   inverter={inverter}
                                   plantActivated={Boolean(plant.activation_date)}
@@ -444,6 +706,14 @@ export const SchedulesTab: React.FC<Props> = ({
                                 />
                               </td>
                             </tr>
+                            {editingInverterId === inverter.id && (
+                              <tr>
+                                <td colSpan={5}>
+                                  <InverterEditForm inverter={inverter} onSave={onUpdateInverter} onCancel={() => setEditingInverterId(null)} />
+                                </td>
+                              </tr>
+                            )}
+                            </React.Fragment>
                           ))}
                           {!plant.inverters.length && (
                             <tr><td colSpan={5} className="py-3 text-center text-slate-400">Nenhum inversor cadastrado.</td></tr>
@@ -451,10 +721,11 @@ export const SchedulesTab: React.FC<Props> = ({
                         </tbody>
                       </table>
                     </div>
+                    </div>}
                   </div>
                 ))}
                 {!client.plants.length && <p className="text-sm text-slate-400">Nenhuma planta cadastrada.</p>}
-              </div>
+              </div>}
             </article>
           ))}
           {!clients.length && <p className="p-8 text-center text-sm text-slate-500">Cadastre o primeiro cliente.</p>}

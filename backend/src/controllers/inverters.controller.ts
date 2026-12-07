@@ -5,6 +5,7 @@ import {
   findAllInverters,
   findInverterById,
   insertInverter,
+  updateInverterDetails,
   updateInverterStatus
 } from '../infra/repositories/inverters.repository';
 
@@ -106,6 +107,53 @@ export function changeInverterStatus(req: Request, res: Response) {
       id,
       status: targetStatus,
       serial_number: serialNumber
+    });
+    return res.json(updated);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Erro ao atualizar inversor.';
+    if (message.includes('unique_inverter_manufacturer_serial') || message.includes('UNIQUE')) {
+      return res.status(409).json({ error: 'Já existe um inversor com esse fabricante e SN.' });
+    }
+    console.error(err);
+    return res.status(500).json({ error: 'Erro ao atualizar inversor.' });
+  }
+}
+
+export function editInverter(req: Request, res: Response) {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'ID inválido.' });
+    }
+    const inverter = findInverterById(id);
+    if (!inverter) return res.status(404).json({ error: 'Inversor não encontrado.' });
+
+    const { manufacturer, model } = req.body;
+    const serialNumber =
+      typeof req.body.serial_number === 'string'
+        ? req.body.serial_number.trim() || null
+        : inverter.serial_number;
+    const capacity = Number(req.body.dc_capacity_kwp);
+
+    if (typeof manufacturer !== 'string' || !manufacturer.trim()) {
+      return res.status(400).json({ error: 'Fabricante do inversor é obrigatório.' });
+    }
+    if (typeof model !== 'string' || !model.trim()) {
+      return res.status(400).json({ error: 'Modelo do inversor é obrigatório.' });
+    }
+    if (!Number.isFinite(capacity) || capacity <= 0) {
+      return res.status(400).json({ error: 'Potência DC (kWp) deve ser maior que zero.' });
+    }
+    if (inverter.status !== 'planned' && !serialNumber) {
+      return res.status(400).json({ error: 'SN é obrigatório para inversor instalado.' });
+    }
+
+    const updated = updateInverterDetails({
+      id,
+      manufacturer: manufacturer.trim(),
+      model: model.trim(),
+      serial_number: serialNumber,
+      dc_capacity_kwp: capacity
     });
     return res.json(updated);
   } catch (err: unknown) {

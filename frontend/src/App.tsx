@@ -62,6 +62,22 @@ export default function App() {
     await fetchAll();
   }
 
+  async function handleUpdateReading(id: number, payload: {
+    reading_date: string;
+    stage: Stage;
+    actual_kwh: number;
+    observations: string;
+  }) {
+    const res = await fetch(`/api/readings/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar leitura');
+    await fetchAll();
+  }
+
   async function handleCreateClient(payload: {
     name: string;
     document_type: DocumentType;
@@ -74,6 +90,21 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erro ao criar cliente');
+    await fetchAll();
+  }
+
+  async function handleUpdateClient(id: number, payload: {
+    name: string;
+    document_type: DocumentType;
+    document_number: string;
+  }) {
+    const res = await fetch(`/api/clients/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar cliente');
     await fetchAll();
   }
 
@@ -100,6 +131,21 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erro ao ativar planta');
+    await fetchAll();
+  }
+
+  async function handleUpdatePlant(id: number, payload: {
+    name: string;
+    sale_date: string;
+    activation_date?: string;
+  }) {
+    const res = await fetch(`/api/plants/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar planta');
     await fetchAll();
   }
 
@@ -130,6 +176,22 @@ export default function App() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, serial_number })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar inversor');
+    await fetchAll();
+  }
+
+  async function handleUpdateInverter(id: number, payload: {
+    manufacturer: string;
+    model: string;
+    serial_number: string;
+    dc_capacity_kwp: number;
+  }) {
+    const res = await fetch(`/api/inverters/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erro ao atualizar inversor');
@@ -227,15 +289,19 @@ export default function App() {
             selectedClientFilter={selectedClientFilter}
             onChangeClientFilter={setSelectedClientFilter}
             onCreateReading={handleCreateReading}
+            onUpdateReading={handleUpdateReading}
             onDeleteReading={handleDeleteReading}
           />
         ) : (
           <SchedulesTab
             clients={clients}
             onCreateClient={handleCreateClient}
+            onUpdateClient={handleUpdateClient}
             onCreatePlant={handleCreatePlant}
+            onUpdatePlant={handleUpdatePlant}
             onActivatePlant={handleActivatePlant}
             onCreateInverter={handleCreateInverter}
+            onUpdateInverter={handleUpdateInverter}
             onUpdateInverterStatus={handleUpdateInverterStatus}
             onDeleteClient={handleDeleteClient}
           />

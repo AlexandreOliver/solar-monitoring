@@ -10,7 +10,7 @@ O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. 
 
 - Não há login, permissões, isolamento por empresa ou trilha de auditoria.
 - Não há integração com ERP, inversores, e-mail ou notificações.
-- Clientes, plantas, inversores e leituras podem ser cadastrados; leituras podem ser excluídas. Não há edição de dados cadastrais nem de leituras.
+- Clientes, plantas, inversores e leituras podem ser cadastrados e editados; leituras e clientes podem ser excluídos. Não há exclusão individual de plantas ou inversores.
 - Não há exclusão individual de plantas ou inversores. Inversores podem ser desativados sem apagar o histórico.
 - CPF/CNPJ é validado no backend; a listagem retorna o documento mascarado, mas o sistema ainda não tem controle de acesso e não deve ser exposto publicamente.
 - A agenda calcula e exibe datas e status; ela não cria tarefas nem envia lembretes.
@@ -21,9 +21,12 @@ O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. 
 ### 3.1 Painel & Alertas
 
 - KPIs de clientes, plantas, inversores ativos, alertas por leitura e marcos de 6 meses/1 ano pendentes.
-- Tabela de desempenho por inversor com cliente, planta, fabricante, modelo, SN, potência e métricas separadas.
+- Lista agrupada por cliente, com uma linha resumida por planta; plantas com vários inversores não repetem o nome da planta em várias linhas.
+- O resumo da planta mostra o pior status entre seus inversores e a quantidade de equipamentos em cada status. Alertas críticos aparecem antes de atenção e normal.
+- Expandir uma planta mostra a tabela de inversores com fabricante, modelo, SN, potência, eficiência média dos Dias 1–7, eficiência dos marcos de 6 meses/1 ano e status individual.
+- Não se calcula média de eficiência entre inversores nem se soma sua geração na apresentação resumida.
 - Distribuição de leituras `OK`, `Atenção` e `Alerta Crítico`.
-- Selecionar um inversor abre a aba **Leituras**, filtrada para o cliente correspondente.
+- Selecionar um inversor na tabela expandida abre a aba **Leituras**, filtrada para o cliente correspondente.
 - Métricas sem dados são exibidas como `—`. Equipamentos diferentes não têm suas eficiências combinadas numa média de kWh.
 
 ### 3.2 Leituras
@@ -34,6 +37,8 @@ O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiên
 
 ### 3.3 Clientes, plantas e inversores
 
+Na seção de lista, os clientes começam recolhidos e mostram apenas nome, documento mascarado, quantidade de plantas/inversores e capacidade total. Ao expandir um cliente, aparecem suas plantas; cada planta pode ser expandida separadamente para exibir os inversores. Os formulários de edição continuam disponíveis nos respectivos níveis.
+
 **Cliente**: nome/razão social e CPF ou CNPJ válido. CPF é normalizado para dígitos; CNPJ é normalizado para letras maiúsculas e dígitos, permitindo o formato alfanumérico. A listagem apresenta somente os dois últimos caracteres do documento.
 
 **Planta/projeto**: associada a um cliente; tem nome funcional (por exemplo, `Residência`, `Açaíteria`), data de venda e uma data de ativação opcional. O nome da planta é único apenas dentro daquele cliente.
@@ -41,6 +46,13 @@ O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiên
 **Inversor**: associado a uma planta; exige fabricante, modelo e capacidade DC em kWp. O status inicial pode ser `Planejado` ou `Instalado`. Número de série é opcional enquanto planejado e obrigatório ao instalar. Fabricante + SN não pode repetir, sem diferença entre maiúsculas e minúsculas.
 
 Quando a vistoria/liberação ocorrer, registrar a data de ativação da planta. Isso ativa automaticamente os inversores já instalados. Inversores planejados não são ativados automaticamente. Um inversor instalado em uma planta já ativa precisa ser ativado explicitamente. Somente inversores ativos recebem leituras. Um equipamento pode ser desativado, preservando suas leituras históricas.
+
+Os cadastros podem ser editados na tela **Clientes & Prazos**:
+
+- Cliente: nome e CPF/CNPJ. Para manter tipo e documento atuais, deixe o campo de novo documento em branco; para mudar o tipo, informe também um novo documento válido. O documento completo não é exposto na listagem.
+- Planta: nome, data de venda e, se já ativada, data de ativação. A data de ativação não pode ser removida, anteceder a venda nem ser posterior a uma leitura já registrada.
+- Inversor: fabricante, modelo, SN e potência DC. O estado e a planta do inversor são alterados pelos fluxos próprios, não pelo formulário de edição. Alterações de potência não recalculam snapshots de leituras antigas.
+- Leitura: data, etapa, geração real e observações. A data precisa continuar igual ou posterior à ativação. Ao mudar a etapa, a expectativa é recalculada pela potência atual do inversor; nos demais casos, o snapshot de expectativa é preservado. Uma etapa não pode duplicar outra leitura do mesmo inversor.
 
 Excluir um cliente também remove plantas, inversores e leituras associados (cascata do banco). A interface pede confirmação antes da exclusão.
 
@@ -96,15 +108,19 @@ Prefixo: `/api`. Respostas em JSON.
 | `GET /api/health` | Verificar disponibilidade. |
 | `GET /api/clients` | Listar clientes com plantas, inversores e resumos; documento mascarado. |
 | `POST /api/clients` | Criar cliente com `name`, `document_type` (`CPF`/`CNPJ`) e `document_number`. |
+| `PUT /api/clients/:id` | Editar nome e CPF/CNPJ; `document_number` vazio mantém o documento atual. |
 | `DELETE /api/clients/:id` | Excluir cliente e a hierarquia relacionada. |
 | `GET /api/plants` | Listar plantas. |
 | `POST /api/plants` | Criar planta com `client_id`, `name` e `sale_date`. |
+| `PUT /api/plants/:id` | Editar nome, data de venda e, se já ativada, data de ativação; a ativação deve continuar compatível com leituras existentes. |
 | `PATCH /api/plants/:id/activate` | Ativar planta com `activation_date`; ativa inversores instalados. |
 | `GET /api/inverters` | Listar inversores. |
 | `POST /api/inverters` | Criar inversor com `plant_id`, fabricante, modelo, `dc_capacity_kwp`, status inicial e SN condicional ao status. |
+| `PUT /api/inverters/:id` | Editar fabricante, modelo, SN e potência sem alterar planta ou estado. |
 | `PATCH /api/inverters/:id/status` | Atualizar status; envia `status` e, ao instalar, `serial_number`. |
 | `GET /api/readings` | Listar leituras com eficiência e status calculados. |
 | `POST /api/readings` | Criar leitura com `inverter_id`, data, etapa, geração real e observações. |
+| `PUT /api/readings/:id` | Editar data, etapa, geração real e observações; respeita ativação, unicidade de etapa e snapshot esperado. |
 | `DELETE /api/readings/:id` | Excluir leitura. |
 
 `GET /api/readings` aceita `clientId`, `stage` e `status`; `ALL` desativa o filtro correspondente. Erros de validação retornam `400`, entidades ausentes `404`, conflitos de unicidade/estado `409` e falhas inesperadas `500`.

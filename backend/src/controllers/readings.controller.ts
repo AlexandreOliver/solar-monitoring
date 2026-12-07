@@ -8,8 +8,10 @@ import {
 } from '../domain/monitoring';
 import {
   deleteReadingById,
+  findReadingById,
   findReadings,
-  insertReading
+  insertReading,
+  updateReading as updateReadingRecord
 } from '../infra/repositories/readings.repository';
 import {
   findActiveInverterForReading,
@@ -113,6 +115,70 @@ export function createReading(req: Request, res: Response) {
     }
     console.error(err);
     return res.status(500).json({ error: 'Erro ao salvar leitura.' });
+  }
+}
+
+export function editReading(req: Request, res: Response) {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'ID inválido.' });
+    }
+    const existing = findReadingById(id);
+    if (!existing) return res.status(404).json({ error: 'Leitura não encontrada.' });
+
+    const { reading_date, stage, observations = '' } = req.body;
+    const rawActual = req.body.actual_kwh;
+    if (!isValidIsoDate(reading_date)) {
+      return res.status(400).json({ error: 'Data de leitura inválida (use YYYY-MM-DD).' });
+    }
+    if (existing.activation_date && reading_date < existing.activation_date) {
+      return res.status(400).json({ error: 'A leitura não pode ser anterior à ativação da planta.' });
+    }
+    if (typeof stage !== 'string' || !VALID_STAGES.includes(stage)) {
+      return res.status(400).json({ error: 'Etapa inválida.' });
+    }
+    if (rawActual === undefined || rawActual === null || rawActual === '') {
+      return res.status(400).json({ error: 'Geração real (kWh) é obrigatória.' });
+    }
+    const actualKwh = Number(rawActual);
+    if (!Number.isFinite(actualKwh) || actualKwh < 0) {
+      return res.status(400).json({ error: 'Geração real (kWh) deve ser zero ou maior.' });
+    }
+    if (typeof observations !== 'string') {
+      return res.status(400).json({ error: 'Observações devem ser texto.' });
+    }
+
+    const expectedKwh =
+      stage === existing.stage
+        ? existing.expected_kwh
+        : estimateExpectedKwh(existing.dc_capacity_kwp, daysForStage(stage));
+    updateReadingRecord({
+      id,
+      reading_date,
+      stage,
+      expected_kwh: expectedKwh,
+      actual_kwh: actualKwh,
+      observations: observations.trim()
+    });
+    const efficiency = actualKwh / expectedKwh;
+    return res.json({
+      ...existing,
+      reading_date,
+      stage,
+      expected_kwh: expectedKwh,
+      actual_kwh: actualKwh,
+      efficiency,
+      status: computeStatus(efficiency),
+      observations: observations.trim()
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Erro ao atualizar leitura.';
+    if (message.includes('UNIQUE')) {
+      return res.status(409).json({ error: 'Já existe uma leitura para esse inversor e etapa.' });
+    }
+    console.error(err);
+    return res.status(500).json({ error: 'Erro ao atualizar leitura.' });
   }
 }
 

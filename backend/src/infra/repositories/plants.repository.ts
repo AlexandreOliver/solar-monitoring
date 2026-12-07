@@ -27,6 +27,39 @@ export function insertPlant(input: {
   return findPlantById(Number(result.lastInsertRowid)) as PlantRecord;
 }
 
+export function updatePlant(input: {
+  id: number;
+  name: string;
+  sale_date: string;
+  activation_date?: string;
+}): PlantRecord | undefined {
+  const update = db.transaction(() => {
+    const current = findPlantById(input.id);
+    if (!current) return undefined;
+    const activationDate = input.activation_date ?? current.activation_date;
+    if (activationDate && activationDate < input.sale_date) {
+      throw new Error('A ativação não pode ser anterior à data da venda.');
+    }
+    if (activationDate) {
+      const earlierReading = db.prepare(`
+        SELECT 1
+        FROM readings r
+        JOIN inverters i ON i.id = r.inverter_id
+        WHERE i.plant_id = ? AND r.reading_date < ?
+        LIMIT 1
+      `).get(input.id, activationDate);
+      if (earlierReading) {
+        throw new Error('A nova data de ativação não pode ser posterior a uma leitura existente.');
+      }
+    }
+    db.prepare(`
+      UPDATE plants SET name = ?, sale_date = ?, activation_date = ? WHERE id = ?
+    `).run(input.name, input.sale_date, activationDate, input.id);
+    return findPlantById(input.id);
+  });
+  return update();
+}
+
 export function activatePlant(id: number, activationDate: string): PlantRecord | undefined {
   const activate = db.transaction(() => {
     const plant = findPlantById(id);

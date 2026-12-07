@@ -30,6 +30,20 @@ export function insertClient(input: {
   `).get(result.lastInsertRowid) as ClientRecord;
 }
 
+export function updateClient(input: {
+  id: number;
+  name: string;
+  document_type: 'CPF' | 'CNPJ';
+  document_number: string;
+}): ClientRecord | undefined {
+  db.prepare(`
+    UPDATE clients
+    SET name = ?, document_type = ?, document_number = ?
+    WHERE id = ?
+  `).run(input.name, input.document_type, input.document_number, input.id);
+  return findClientById(input.id);
+}
+
 export function deleteClientById(id: number): number {
   return db.prepare('DELETE FROM clients WHERE id = ?').run(id).changes;
 }

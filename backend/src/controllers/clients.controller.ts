@@ -11,7 +11,8 @@ import {
   deleteClientById,
   findAllClients,
   findClientById,
-  insertClient
+  insertClient,
+  updateClient as updateClientRecord
 } from '../infra/repositories/clients.repository';
 import { findAllPlants } from '../infra/repositories/plants.repository';
 import { findAllInverters } from '../infra/repositories/inverters.repository';
@@ -110,6 +111,50 @@ export function createClient(req: Request, res: Response) {
     }
     console.error(err);
     return res.status(500).json({ error: 'Erro ao criar cliente.' });
+  }
+}
+
+export function updateClient(req: Request, res: Response) {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'ID inválido.' });
+    }
+    const existing = findClientById(id);
+    if (!existing) return res.status(404).json({ error: 'Cliente não encontrado.' });
+
+    const { name } = req.body;
+    if (typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'Nome do cliente é obrigatório.' });
+    }
+
+    const hasDocument = typeof req.body.document_number === 'string' && req.body.document_number.trim();
+    const documentType = hasDocument ? req.body.document_type : existing.document_type;
+    const normalizedDocument = hasDocument
+      ? normalizeDocument(documentType, req.body.document_number)
+      : existing.document_number;
+    if (documentType !== 'CPF' && documentType !== 'CNPJ') {
+      return res.status(400).json({ error: 'Tipo de documento deve ser CPF ou CNPJ.' });
+    }
+    if (!isValidDocument(documentType, normalizedDocument)) {
+      return res.status(400).json({ error: `${documentType} inválido.` });
+    }
+
+    const updated = updateClientRecord({
+      id,
+      name: name.trim(),
+      document_type: documentType,
+      document_number: normalizedDocument
+    });
+    if (!updated) return res.status(404).json({ error: 'Cliente não encontrado.' });
+    return res.json(publicClient(updated));
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Erro ao atualizar cliente.';
+    if (message.includes('UNIQUE')) {
+      return res.status(409).json({ error: 'Já existe um cliente com esse CPF/CNPJ.' });
+    }
+    console.error(err);
+    return res.status(500).json({ error: 'Erro ao atualizar cliente.' });
   }
 }
 

@@ -50,6 +50,35 @@ export function findReadingsForInverterSummaries(): ClientReadingRecord[] {
   `).all() as ClientReadingRecord[];
 }
 
+export function findReadingById(id: number): (ReadingRecord & {
+  activation_date: string | null;
+}) | undefined {
+  return db.prepare(`
+    SELECT
+      r.id,
+      r.inverter_id,
+      c.id AS client_id,
+      c.name AS client_name,
+      p.id AS plant_id,
+      p.name AS plant_name,
+      p.activation_date,
+      i.manufacturer,
+      i.model AS inverter_model,
+      i.serial_number,
+      i.dc_capacity_kwp,
+      r.reading_date,
+      r.stage,
+      r.expected_kwh,
+      r.actual_kwh,
+      r.observations
+    FROM readings r
+    JOIN inverters i ON i.id = r.inverter_id
+    JOIN plants p ON p.id = i.plant_id
+    JOIN clients c ON c.id = p.client_id
+    WHERE r.id = ?
+  `).get(id) as (ReadingRecord & { activation_date: string | null }) | undefined;
+}
+
 export function insertReading(input: {
   inverter_id: number;
   reading_date: string;
@@ -71,6 +100,28 @@ export function insertReading(input: {
     input.observations
   );
   return Number(result.lastInsertRowid);
+}
+
+export function updateReading(input: {
+  id: number;
+  reading_date: string;
+  stage: string;
+  expected_kwh: number;
+  actual_kwh: number;
+  observations: string;
+}): number {
+  return db.prepare(`
+    UPDATE readings
+    SET reading_date = ?, stage = ?, expected_kwh = ?, actual_kwh = ?, observations = ?
+    WHERE id = ?
+  `).run(
+    input.reading_date,
+    input.stage,
+    input.expected_kwh,
+    input.actual_kwh,
+    input.observations,
+    input.id
+  ).changes;
 }
 
 export function deleteReadingById(id: number): number {

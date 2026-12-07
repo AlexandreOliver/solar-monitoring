@@ -88,7 +88,7 @@ diária (Dia 1–7) = mensal / 30
 1 Ano = mensal × 12
 ```
 
-Alterar a potência do inversor não recalcula leituras anteriores.
+Alterar a potência do inversor não recalcula leituras anteriores. Ao editar somente data, geração real ou observação, o snapshot não muda. Se a etapa da leitura for alterada, o backend recalcula `expected_kwh` com a potência atual do inversor e a nova etapa.
 
 ## 5. Integridade e lifecycle
 
