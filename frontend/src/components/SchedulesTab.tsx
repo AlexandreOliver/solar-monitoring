@@ -1,39 +1,31 @@
 import React, { useState } from 'react';
 import {
-  Building2,
   Calendar,
-  Cable,
   ChevronDown,
   ChevronRight,
   Pencil,
   Trash2,
-  UserPlus,
   X
 } from 'lucide-react';
 import {
   ClientSummary,
+  DiagramImportPreview,
   DocumentType,
   InverterStatus,
   InverterSummary,
+  PlantOnboardingInput,
   PlantSummary
 } from '../types';
+import { PlantOnboardingForm } from './PlantOnboardingForm';
 
 interface Props {
   clients: ClientSummary[];
-  onCreateClient: (payload: {
-    name: string;
-    document_type: DocumentType;
-    document_number: string;
-  }) => Promise<void>;
+  onPreviewDiagram: (file: File) => Promise<DiagramImportPreview>;
+  onCreatePlantOnboarding: (payload: PlantOnboardingInput) => Promise<void>;
   onUpdateClient: (id: number, payload: {
     name: string;
     document_type: DocumentType;
     document_number: string;
-  }) => Promise<void>;
-  onCreatePlant: (payload: {
-    client_id: number;
-    name: string;
-    sale_date: string;
   }) => Promise<void>;
   onUpdatePlant: (id: number, payload: {
     name: string;
@@ -41,14 +33,6 @@ interface Props {
     activation_date?: string;
   }) => Promise<void>;
   onActivatePlant: (id: number, activation_date: string) => Promise<void>;
-  onCreateInverter: (payload: {
-    plant_id: number;
-    manufacturer: string;
-    model: string;
-    serial_number: string;
-    dc_capacity_kwp: number;
-    status: 'planned' | 'installed';
-  }) => Promise<void>;
   onUpdateInverter: (id: number, payload: {
     manufacturer: string;
     model: string;
@@ -308,28 +292,15 @@ function statusClass(status: string): string {
 
 export const SchedulesTab: React.FC<Props> = ({
   clients,
-  onCreateClient,
+  onPreviewDiagram,
+  onCreatePlantOnboarding,
   onUpdateClient,
-  onCreatePlant,
   onUpdatePlant,
   onActivatePlant,
-  onCreateInverter,
   onUpdateInverter,
   onUpdateInverterStatus,
   onDeleteClient
 }) => {
-  const [clientName, setClientName] = useState('');
-  const [documentType, setDocumentType] = useState<DocumentType>('CPF');
-  const [documentNumber, setDocumentNumber] = useState('');
-  const [plantClientId, setPlantClientId] = useState('');
-  const [plantName, setPlantName] = useState('');
-  const [saleDate, setSaleDate] = useState('');
-  const [inverterPlantId, setInverterPlantId] = useState('');
-  const [manufacturer, setManufacturer] = useState('');
-  const [model, setModel] = useState('');
-  const [serialNumber, setSerialNumber] = useState('');
-  const [capacity, setCapacity] = useState('');
-  const [initialStatus, setInitialStatus] = useState<'planned' | 'installed'>('planned');
   const [activationDates, setActivationDates] = useState<Record<number, string>>({});
   const [editingClientId, setEditingClientId] = useState<number | null>(null);
   const [editingPlantId, setEditingPlantId] = useState<number | null>(null);
@@ -338,20 +309,6 @@ export const SchedulesTab: React.FC<Props> = ({
   const [expandedPlants, setExpandedPlants] = useState<Record<number, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const plants = clients.flatMap((client) =>
-    client.plants.map((plant) => ({ ...plant, client_name: client.name }))
-  );
-  const selectedPlantClientId = clients.some((client) => String(client.id) === plantClientId)
-    ? plantClientId
-    : clients[0]
-    ? String(clients[0].id)
-    : '';
-  const selectedInverterPlantId = plants.some((plant) => String(plant.id) === inverterPlantId)
-    ? inverterPlantId
-    : plants[0]
-    ? String(plants[0].id)
-    : '';
 
   async function submitAction(action: () => Promise<void>) {
     setSubmitting(true);
@@ -363,51 +320,6 @@ export const SchedulesTab: React.FC<Props> = ({
     } finally {
       setSubmitting(false);
     }
-  }
-
-  async function handleCreateClient(event: React.FormEvent) {
-    event.preventDefault();
-    await submitAction(async () => {
-      await onCreateClient({
-        name: clientName,
-        document_type: documentType,
-        document_number: documentNumber
-      });
-      setClientName('');
-      setDocumentNumber('');
-    });
-  }
-
-  async function handleCreatePlant(event: React.FormEvent) {
-    event.preventDefault();
-    await submitAction(async () => {
-      await onCreatePlant({
-        client_id: Number(selectedPlantClientId),
-        name: plantName,
-        sale_date: saleDate
-      });
-      setPlantName('');
-      setSaleDate('');
-    });
-  }
-
-  async function handleCreateInverter(event: React.FormEvent) {
-    event.preventDefault();
-    await submitAction(async () => {
-      await onCreateInverter({
-        plant_id: Number(selectedInverterPlantId),
-        manufacturer,
-        model,
-        serial_number: serialNumber,
-        dc_capacity_kwp: Number(capacity),
-        status: initialStatus
-      });
-      setManufacturer('');
-      setModel('');
-      setSerialNumber('');
-      setCapacity('');
-      setInitialStatus('planned');
-    });
   }
 
   async function removeClient(client: ClientSummary) {
@@ -437,110 +349,11 @@ export const SchedulesTab: React.FC<Props> = ({
         </div>
       )}
 
-      <form onSubmit={handleCreateClient} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2">
-          <UserPlus className="w-4 h-4 text-sky-700" />
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Cadastrar Cliente</h2>
-            <p className="text-xs text-slate-500">Identificação por CPF/CNPJ; o documento é armazenado normalizado e exibido mascarado.</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Nome / Razão social</label>
-            <input value={clientName} onChange={(event) => setClientName(event.target.value)} required className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Tipo de documento</label>
-            <select value={documentType} onChange={(event) => setDocumentType(event.target.value as DocumentType)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-              <option value="CPF">CPF</option>
-              <option value="CNPJ">CNPJ</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">{documentType}</label>
-            <input value={documentNumber} onChange={(event) => setDocumentNumber(event.target.value)} required inputMode="text" autoComplete="off" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-        </div>
-        <button disabled={submitting} className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-          Cadastrar cliente
-        </button>
-      </form>
-
-      <form onSubmit={handleCreatePlant} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-sky-700" />
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Cadastrar Planta / Projeto</h2>
-            <p className="text-xs text-slate-500">Use um nome funcional, como Residência, Açaíteria ou Açougue.</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Cliente</label>
-            <select value={selectedPlantClientId} onChange={(event) => setPlantClientId(event.target.value)} required disabled={!clients.length} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-              <option value="" disabled>Selecione...</option>
-              {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Nome da planta</label>
-            <input value={plantName} onChange={(event) => setPlantName(event.target.value)} required className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Data da venda</label>
-            <input type="date" value={saleDate} onChange={(event) => setSaleDate(event.target.value)} required className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-        </div>
-        <button disabled={submitting || !clients.length} className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-          Cadastrar planta
-        </button>
-      </form>
-
-      <form onSubmit={handleCreateInverter} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2">
-          <Cable className="w-4 h-4 text-sky-700" />
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Cadastrar Inversor</h2>
-            <p className="text-xs text-slate-500">A potência é atribuída ao inversor; SN passa a ser obrigatório quando instalado.</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="sm:col-span-3 lg:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Planta</label>
-            <select value={selectedInverterPlantId} onChange={(event) => setInverterPlantId(event.target.value)} required disabled={!plants.length} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-              <option value="" disabled>Selecione...</option>
-              {plants.map((plant) => <option key={plant.id} value={plant.id}>{plant.client_name} / {plant.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Fabricante</label>
-            <input value={manufacturer} onChange={(event) => setManufacturer(event.target.value)} required className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Modelo</label>
-            <input value={model} onChange={(event) => setModel(event.target.value)} required className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Potência DC (kWp)</label>
-            <input type="number" step="0.01" min="0.01" value={capacity} onChange={(event) => setCapacity(event.target.value)} required className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Status inicial</label>
-            <select value={initialStatus} onChange={(event) => setInitialStatus(event.target.value as 'planned' | 'installed')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-              <option value="planned">Planejado</option>
-              <option value="installed">Instalado</option>
-            </select>
-          </div>
-          <div className="sm:col-span-2 lg:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Número de série (SN)</label>
-            <input value={serialNumber} onChange={(event) => setSerialNumber(event.target.value)} required={initialStatus === 'installed'} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-        </div>
-        <button disabled={submitting || !plants.length} className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-          Cadastrar inversor
-        </button>
-      </form>
+      <PlantOnboardingForm
+        clients={clients}
+        onPreviewDiagram={onPreviewDiagram}
+        onSubmit={onCreatePlantOnboarding}
+      />
 
       <section className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">

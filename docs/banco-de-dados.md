@@ -15,6 +15,8 @@ clients (1) ── (N) plants (1) ── (N) inverters (1) ── (N) readings
 - Cada inversor guarda sua potência DC, fabricante, modelo, SN e estado operacional.
 - Cada leitura referencia um único inversor. Exclusões em cascata removem descendentes; desativar um inversor, em vez de excluir, preserva seu histórico.
 
+O formulário unificado grava cliente (quando novo), planta e inversores dentro de uma transação SQLite; ao adicionar inversores a uma planta existente, grava somente os novos inversores na mesma unidade transacional. A prévia do diagrama não altera o banco: o PDF é processado em memória e descartado, sem tabela nem arquivo persistido. Portanto, a importação não adiciona tabelas nem altera a versão do schema.
+
 ## 3. Tabelas
 
 ### `clients`

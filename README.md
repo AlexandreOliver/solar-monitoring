@@ -9,7 +9,7 @@ solar-monitoring-app/
 ├── backend/
 │   ├── src/
 │   │   ├── controllers/    # Adaptadores HTTP por recurso
-│   │   ├── domain/         # Regras de eficiência, etapas, datas e resumos
+│   │   ├── domain/         # Regras, resumos e extração local de texto PDF
 │   │   ├── infra/          # SQLite e repositórios de persistência
 │   │   ├── routes/         # Rotas Express por recurso
 │   │   ├── app.ts          # Configuração do Express e composição das rotas
@@ -21,7 +21,8 @@ solar-monitoring-app/
 │   │   ├── components/
 │   │   │   ├── DashboardTab.tsx     # KPIs e desempenho individual por inversor
 │   │   │   ├── ReadingsTab.tsx      # Registro de leituras por inversor ativo
-│   │   │   └── SchedulesTab.tsx     # Clientes, plantas, inversores e ativação
+│   │   │   ├── SchedulesTab.tsx     # Listagem, edição e ativação de clientes/planta/inversores
+│   │   │   └── PlantOnboardingForm.tsx # Cadastro combinado e importação de diagramas
 │   │   ├── types.ts
 │   │   ├── App.tsx
 │   │   ├── main.tsx
@@ -44,6 +45,8 @@ npm install
 npm run dev
 ```
 O servidor iniciará em `http://localhost:4000` e, numa instalação nova, criará `backend/solar_monitoring.db` com dados fictícios de exemplo.
+
+O backend requer uma versão Node.js compatível com `pdf-parse` (Node `>=20.16.0 <21` ou `>=22.3.0`).
 
 Para apontar para outro arquivo de banco, configure `SOLAR_MONITORING_DB_PATH`. Bases legadas do protótipo não são apagadas automaticamente: veja a seção de transição segura em [docs/banco-de-dados.md](docs/banco-de-dados.md) antes de autorizar o reset de uma base que contenha somente dados demonstrativos.
 

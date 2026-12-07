@@ -39,6 +39,14 @@ O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiên
 
 Na seção de lista, os clientes começam recolhidos e mostram apenas nome, documento mascarado, quantidade de plantas/inversores e capacidade total. Ao expandir um cliente, aparecem suas plantas; cada planta pode ser expandida separadamente para exibir os inversores. Os formulários de edição continuam disponíveis nos respectivos níveis.
 
+O cadastro foi unificado em um formulário: escolha um cliente existente ou informe um cliente novo, a planta e os inversores juntos. Também é possível escolher uma planta existente para acrescentar inversores. É possível adicionar vários inversores manualmente ou importar um diagrama PDF para preencher sugestões de fabricante, modelo e potência DC. A prévia fica editável; o cadastro só é gravado depois da confirmação.
+
+O importador processa um arquivo por vez no backend local, em memória, com limite de 10 MB. O PDF não é guardado nem enviado a serviços externos. A primeira versão lê PDFs com texto pesquisável; se não houver texto, informa que os dados devem ser preenchidos manualmente. OCR não está incluído.
+
+O nome do cliente encontrado no diagrama é apenas uma sugestão para um cliente novo. CPF/CNPJ, nome da planta, data da venda e SN são informados ou revisados manualmente. A potência DC é preenchida apenas quando o texto fornece capacidade de arranjo que possa ser associada sem ambiguidade aos inversores; a potência AC nominal do inversor não é usada como substituta. Se não for possível identificar a potência DC, o campo fica vazio e precisa ser preenchido antes de salvar aquele inversor. Inversores novos começam como planejados, podendo conter SN; a instalação e a ativação continuam nos fluxos existentes.
+
+Cliente novo, planta e todos os inversores enviados pelo formulário são gravados em uma transação. Se uma validação ou unicidade falhar, nenhum dos registros daquela operação fica salvo. Para clientes existentes, somente a nova planta e seus inversores são criados. Ao adicionar inversores a uma planta existente, apenas os novos equipamentos são incluídos, também em uma transação.
+
 **Cliente**: nome/razão social e CPF ou CNPJ válido. CPF é normalizado para dígitos; CNPJ é normalizado para letras maiúsculas e dígitos, permitindo o formato alfanumérico. A listagem apresenta somente os dois últimos caracteres do documento.
 
 **Planta/projeto**: associada a um cliente; tem nome funcional (por exemplo, `Residência`, `Açaíteria`), data de venda e uma data de ativação opcional. O nome da planta é único apenas dentro daquele cliente.
@@ -108,6 +116,8 @@ Prefixo: `/api`. Respostas em JSON.
 | `GET /api/health` | Verificar disponibilidade. |
 | `GET /api/clients` | Listar clientes com plantas, inversores e resumos; documento mascarado. |
 | `POST /api/clients` | Criar cliente com `name`, `document_type` (`CPF`/`CNPJ`) e `document_number`. |
+| `POST /api/plant-onboardings` | Criar uma planta com vários inversores para cliente existente/novo ou acrescentar inversores a uma planta existente; gravação transacional. |
+| `POST /api/diagram-import/preview` | Receber um corpo `application/pdf` (até 10 MB) e extrair sugestões sem gravar dados ou reter o arquivo. |
 | `PUT /api/clients/:id` | Editar nome e CPF/CNPJ; `document_number` vazio mantém o documento atual. |
 | `DELETE /api/clients/:id` | Excluir cliente e a hierarquia relacionada. |
 | `GET /api/plants` | Listar plantas. |
@@ -125,11 +135,33 @@ Prefixo: `/api`. Respostas em JSON.
 
 `GET /api/readings` aceita `clientId`, `stage` e `status`; `ALL` desativa o filtro correspondente. Erros de validação retornam `400`, entidades ausentes `404`, conflitos de unicidade/estado `409` e falhas inesperadas `500`.
 
+O endpoint de cadastro aceita um dos modos abaixo:
+
+```json
+{
+  "mode": "new_plant",
+  "client": { "mode": "existing", "client_id": 1 },
+  "plant": { "name": "Residência", "sale_date": "2026-12-01" },
+  "inverters": [
+    {
+      "manufacturer": "SOFAR",
+      "model": "3,3KTL2-G3",
+      "serial_number": "",
+      "dc_capacity_kwp": 3.15,
+      "status": "planned"
+    }
+  ]
+}
+```
+
+Para acrescentar equipamentos a uma planta já cadastrada, envie `mode: "existing_plant"`, `plant_id` e a lista `inverters`. Um cliente novo usa `client.mode: "new"` com nome, tipo e documento.
+
 ## 6. Arquitetura e pontos de entrada
 
-- Frontend: React + TypeScript + Vite. `frontend/src/App.tsx` coordena abas, estado e chamadas HTTP; `frontend/src/components/` implementa cada tela.
+- Frontend: React + TypeScript + Vite. `frontend/src/App.tsx` coordena abas, estado e chamadas HTTP; `frontend/src/components/` implementa cada tela e o formulário combinado.
 - Backend: Express + TypeScript. `backend/src/app.ts` compõe as rotas; `backend/src/server.ts` inicializa o banco e inicia o servidor.
 - Rotas HTTP: `backend/src/routes/`; controladores/adaptadores HTTP: `backend/src/controllers/`.
+- Extração de texto dos diagramas: `backend/src/domain/diagram-import.ts`; a interpretação de campos não escreve no banco.
 - Regras de documento, estágios, geração e resumo por inversor: `backend/src/domain/monitoring.ts`.
 - Persistência: `backend/src/infra/database.ts` contém conexão, schema e seed; `backend/src/infra/repositories/` contém as consultas parametrizadas.
 - O contrato do frontend está em `frontend/src/types.ts`. Tipos ainda são mantidos separadamente; não há geração automática de cliente.

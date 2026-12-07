@@ -24,6 +24,7 @@ export const STAGES: Stage[] = [
 export type ReadingStatus = 'OK' | 'Atenção' | 'Alerta Crítico';
 export type DocumentType = 'CPF' | 'CNPJ';
 export type InverterStatus = 'planned' | 'installed' | 'active' | 'decommissioned';
+export type InitialInverterStatus = 'planned' | 'installed';
 export type OverallStatus =
   | 'Normal'
   | 'Acompanhar'
@@ -109,3 +110,44 @@ export interface ClientSummary {
   overall_status: OverallStatus;
   plants: PlantSummary[];
 }
+
+export interface DiagramImportPreview {
+  client_name: string | null;
+  inverters: Array<{
+    manufacturer: string;
+    model: string;
+    dc_capacity_kwp: number | null;
+  }>;
+}
+
+export type PlantOnboardingInput =
+  | {
+      mode: 'new_plant';
+      client:
+        | { mode: 'existing'; client_id: number }
+        | {
+            mode: 'new';
+            name: string;
+            document_type: DocumentType;
+            document_number: string;
+          };
+      plant: { name: string; sale_date: string };
+      inverters: Array<{
+        manufacturer: string;
+        model: string;
+        serial_number: string;
+        dc_capacity_kwp: number;
+        status: InitialInverterStatus;
+      }>;
+    }
+  | {
+      mode: 'existing_plant';
+      plant_id: number;
+      inverters: Array<{
+        manufacturer: string;
+        model: string;
+        serial_number: string;
+        dc_capacity_kwp: number;
+        status: InitialInverterStatus;
+      }>;
+    };

@@ -5,6 +5,8 @@ import healthRouter from './routes/health.routes';
 import readingsRouter from './routes/readings.routes';
 import plantsRouter from './routes/plants.routes';
 import invertersRouter from './routes/inverters.routes';
+import diagramImportRouter from './routes/diagram-import.routes';
+import onboardingRouter from './routes/onboarding.routes';
 
 const app = express();
 
@@ -14,6 +16,8 @@ app.use('/api/health', healthRouter);
 app.use('/api/clients', clientsRouter);
 app.use('/api/plants', plantsRouter);
 app.use('/api/inverters', invertersRouter);
+app.use('/api/diagram-import', diagramImportRouter);
+app.use('/api/plant-onboardings', onboardingRouter);
 app.use('/api/readings', readingsRouter);
 
 export default app;

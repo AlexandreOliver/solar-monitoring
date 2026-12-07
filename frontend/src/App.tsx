@@ -1,6 +1,14 @@
 import { useEffect, useState, useCallback } from 'react';
 import { BarChart3, ClipboardList, CalendarCheck, SunMedium } from 'lucide-react';
-import { ClientSummary, DocumentType, InverterStatus, Reading, Stage } from './types';
+import {
+  ClientSummary,
+  DiagramImportPreview,
+  DocumentType,
+  InverterStatus,
+  PlantOnboardingInput,
+  Reading,
+  Stage
+} from './types';
 import { DashboardTab } from './components/DashboardTab';
 import { ReadingsTab } from './components/ReadingsTab';
 import { SchedulesTab } from './components/SchedulesTab';
@@ -78,21 +86,6 @@ export default function App() {
     await fetchAll();
   }
 
-  async function handleCreateClient(payload: {
-    name: string;
-    document_type: DocumentType;
-    document_number: string;
-  }) {
-    const res = await fetch('/api/clients', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao criar cliente');
-    await fetchAll();
-  }
-
   async function handleUpdateClient(id: number, payload: {
     name: string;
     document_type: DocumentType;
@@ -108,18 +101,25 @@ export default function App() {
     await fetchAll();
   }
 
-  async function handleCreatePlant(payload: {
-    client_id: number;
-    name: string;
-    sale_date: string;
-  }) {
-    const res = await fetch('/api/plants', {
+  async function handlePreviewDiagram(file: File): Promise<DiagramImportPreview> {
+    const res = await fetch('/api/diagram-import/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/pdf' },
+      body: file
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao importar diagrama');
+    return data;
+  }
+
+  async function handleCreatePlantOnboarding(payload: PlantOnboardingInput) {
+    const res = await fetch('/api/plant-onboardings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao criar planta');
+    if (!res.ok) throw new Error(data.error || 'Erro ao salvar o cadastro');
     await fetchAll();
   }
 
@@ -146,24 +146,6 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erro ao atualizar planta');
-    await fetchAll();
-  }
-
-  async function handleCreateInverter(payload: {
-    plant_id: number;
-    manufacturer: string;
-    model: string;
-    serial_number: string;
-    dc_capacity_kwp: number;
-    status: 'planned' | 'installed';
-  }) {
-    const res = await fetch('/api/inverters', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao cadastrar inversor');
     await fetchAll();
   }
 
@@ -295,12 +277,11 @@ export default function App() {
         ) : (
           <SchedulesTab
             clients={clients}
-            onCreateClient={handleCreateClient}
+            onPreviewDiagram={handlePreviewDiagram}
+            onCreatePlantOnboarding={handleCreatePlantOnboarding}
             onUpdateClient={handleUpdateClient}
-            onCreatePlant={handleCreatePlant}
             onUpdatePlant={handleUpdatePlant}
             onActivatePlant={handleActivatePlant}
-            onCreateInverter={handleCreateInverter}
             onUpdateInverter={handleUpdateInverter}
             onUpdateInverterStatus={handleUpdateInverterStatus}
             onDeleteClient={handleDeleteClient}
