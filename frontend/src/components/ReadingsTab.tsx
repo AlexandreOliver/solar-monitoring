@@ -2,6 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Trash2, Filter, X } from 'lucide-react';
 import { ClientSummary, Reading, STAGES, Stage } from '../types';
 
+function dateAfter(value: string): string {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 interface Props {
   clients: ClientSummary[];
   readings: Reading[];
@@ -42,7 +48,8 @@ export const ReadingsTab: React.FC<Props> = ({
               ...inverter,
               client_id: client.id,
               client_name: client.name,
-              plant_name: plant.name
+              plant_name: plant.name,
+              activation_date: plant.activation_date
             }))
         )
       ),
@@ -70,6 +77,15 @@ export const ReadingsTab: React.FC<Props> = ({
   }, [activeInverters, inverterId]);
 
   const selectedInverter = activeInverters.find((inverter) => String(inverter.id) === inverterId);
+  const minimumReadingDate = selectedInverter?.activation_date
+    ? dateAfter(selectedInverter.activation_date)
+    : undefined;
+  useEffect(() => {
+    if (minimumReadingDate && readingDate < minimumReadingDate) {
+      setReadingDate(minimumReadingDate);
+    }
+  }, [minimumReadingDate, readingDate]);
+
   const expectedKwh = selectedInverter
     ? stage.startsWith('Dia ')
       ? selectedInverter.estimated_kwh_daily
@@ -145,6 +161,13 @@ export const ReadingsTab: React.FC<Props> = ({
     return 'bg-rose-100 text-rose-800 border-rose-200';
   }
 
+  function minimumDateForPlant(plantId: number): string | undefined {
+    const activationDate = clients
+      .flatMap((client) => client.plants)
+      .find((plant) => plant.id === plantId)?.activation_date;
+    return activationDate ? dateAfter(activationDate) : undefined;
+  }
+
   return (
     <div className="space-y-6">
       <form
@@ -205,6 +228,7 @@ export const ReadingsTab: React.FC<Props> = ({
             <input
               type="date"
               value={readingDate}
+              min={minimumReadingDate}
               onChange={(event) => setReadingDate(event.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               required
@@ -385,7 +409,7 @@ export const ReadingsTab: React.FC<Props> = ({
                     <td colSpan={10} className="bg-sky-50 px-4 py-3">
                       <form onSubmit={(event) => handleUpdateSubmit(event, reading.id)} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         <label className="text-xs font-semibold text-slate-700">Data
-                          <input type="date" value={editReadingDate} onChange={(event) => setEditReadingDate(event.target.value)} required min={clients.flatMap((client) => client.plants).find((plant) => plant.id === reading.plant_id)?.activation_date || undefined} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" />
+                          <input type="date" value={editReadingDate} onChange={(event) => setEditReadingDate(event.target.value)} required min={minimumDateForPlant(reading.plant_id)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" />
                         </label>
                         <label className="text-xs font-semibold text-slate-700">Etapa
                           <select value={editStage} onChange={(event) => setEditStage(event.target.value as Stage)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-sm">

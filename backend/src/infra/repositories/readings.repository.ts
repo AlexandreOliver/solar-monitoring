@@ -1,5 +1,9 @@
 import { db } from '../database';
-import { ClientReadingRecord, ReadingRecord } from '../../domain/monitoring';
+import {
+  ClientReadingRecord,
+  ReadingRecord,
+  ReadingScheduleSource
+} from '../../domain/monitoring';
 
 export function findReadings(filters: {
   clientId?: string | number;
@@ -48,6 +52,28 @@ export function findReadingsForInverterSummaries(): ClientReadingRecord[] {
     SELECT id, inverter_id, reading_date, stage, expected_kwh, actual_kwh
     FROM readings
   `).all() as ClientReadingRecord[];
+}
+
+export function findReadingScheduleSources(): ReadingScheduleSource[] {
+  return db.prepare(`
+    SELECT
+      c.id AS client_id,
+      c.name AS client_name,
+      p.id AS plant_id,
+      p.name AS plant_name,
+      p.activation_date,
+      i.id AS inverter_id,
+      i.manufacturer,
+      i.model,
+      i.serial_number,
+      r.stage AS recorded_stage
+    FROM inverters i
+    JOIN plants p ON p.id = i.plant_id
+    JOIN clients c ON c.id = p.client_id
+    LEFT JOIN readings r ON r.inverter_id = i.id
+    WHERE i.status = 'active' AND p.activation_date IS NOT NULL
+    ORDER BY i.id, r.stage
+  `).all() as ReadingScheduleSource[];
 }
 
 export function findReadingById(id: number): (ReadingRecord & {

@@ -31,11 +31,17 @@ O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. 
 
 ### 3.2 Leituras
 
-O formulário lista apenas inversores `active`. Para registrar, informa inversor, data, etapa, geração real (kWh) e observação opcional. A geração esperada usa a potência DC individual do inversor e é calculada novamente pelo backend; o valor exibido no formulário é apenas uma prévia.
+O formulário lista apenas inversores `active`. Para registrar, informa inversor, data, etapa, geração real (kWh) e observação opcional. A geração esperada usa a potência DC individual do inversor e é calculada novamente pelo backend; o valor exibido no formulário é apenas uma prévia. A data precisa ser posterior à ativação: o dia da vistoria não aceita leitura, mesmo que o inversor tenha sido ligado durante parte daquele dia.
 
-O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiência, status e observações. Pode ser filtrado por cliente, etapa e status. Uma combinação inversor + etapa aceita somente uma leitura; o banco rejeita duplicatas. Leituras não podem anteceder a ativação da planta.
+O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiência, status e observações. Pode ser filtrado por cliente, etapa e status. Uma combinação inversor + etapa aceita somente uma leitura; o banco rejeita duplicatas.
 
-### 3.3 Clientes, plantas e inversores
+### 3.3 Cronograma de Leituras
+
+A agenda mostra as etapas ainda sem leitura de inversores ativos, agrupadas como **Atrasadas**, **Hoje**, **Amanhã** e **Próximas**. Cada linha informa data prevista, etapa, cliente/planta e inversor/SN. Inclui Dias 1–7 e os marcos de 6 meses e 1 ano. Leituras já cadastradas deixam de aparecer como pendentes; etapas ausentes não são preenchidas automaticamente.
+
+O ciclo diário começa no dia seguinte à ativação: Dia 1 = ativação + 1 dia e Dia 7 = ativação + 7 dias. Os marcos de 6 e 12 meses continuam calculados a partir da data de ativação. A agenda é calculada a partir dos cadastros e leituras, não cria tarefas persistidas nem envia lembretes.
+
+### 3.4 Clientes, plantas e inversores
 
 Na seção de lista, os clientes começam recolhidos e mostram apenas nome, documento mascarado, quantidade de plantas/inversores e capacidade total. Ao expandir um cliente, aparecem suas plantas; cada planta pode ser expandida separadamente para exibir os inversores. Os formulários de edição continuam disponíveis nos respectivos níveis.
 
@@ -58,9 +64,9 @@ Quando a vistoria/liberação ocorrer, registrar a data de ativação da planta.
 Os cadastros podem ser editados na tela **Clientes & Prazos**:
 
 - Cliente: nome e CPF/CNPJ. Para manter tipo e documento atuais, deixe o campo de novo documento em branco; para mudar o tipo, informe também um novo documento válido. O documento completo não é exposto na listagem.
-- Planta: nome, data de venda e, se já ativada, data de ativação. A data de ativação não pode ser removida, anteceder a venda nem ser posterior a uma leitura já registrada.
+- Planta: nome, data de venda e, se já ativada, data de ativação. A data de ativação não pode ser removida, anteceder a venda nem coincidir com ou ser posterior a uma leitura já registrada.
 - Inversor: fabricante, modelo, SN e potência DC. O estado e a planta do inversor são alterados pelos fluxos próprios, não pelo formulário de edição. Alterações de potência não recalculam snapshots de leituras antigas.
-- Leitura: data, etapa, geração real e observações. A data precisa continuar igual ou posterior à ativação. Ao mudar a etapa, a expectativa é recalculada pela potência atual do inversor; nos demais casos, o snapshot de expectativa é preservado. Uma etapa não pode duplicar outra leitura do mesmo inversor.
+- Leitura: data, etapa, geração real e observações. A data precisa ser posterior à ativação; nem a criação nem a edição aceitam o próprio dia da vistoria. Ao mudar a etapa, a expectativa é recalculada pela potência atual do inversor; nos demais casos, o snapshot de expectativa é preservado. Uma etapa não pode duplicar outra leitura do mesmo inversor.
 
 Excluir um cliente também remove plantas, inversores e leituras associados (cascata do banco). A interface pede confirmação antes da exclusão.
 
@@ -101,11 +107,12 @@ Transições suportadas: `planned → installed → active → decommissioned`; 
 ### 4.3 Datas e marcos
 
 - A data de ativação não pode anteceder a data de venda.
-- Leituras precisam ser datas válidas no formato `YYYY-MM-DD` e não podem ser anteriores à ativação.
-- Fim do ciclo inicial: ativação + 6 dias.
+- Leituras precisam ser datas válidas no formato `YYYY-MM-DD` e posteriores à ativação. A data de ativação/vistoria não aceita leitura.
+- Dia 1 vence no dia seguinte à ativação; Dia 7 vence em ativação + 7 dias.
 - Marcos de 6 e 12 meses são calculados em UTC e ajustados para o último dia do mês quando o dia original não existe no mês resultante.
 - Cada marco fica `Concluído` se houver leitura naquela etapa; sem leitura, fica `Pendente Hoje` quando a data atual alcança o marco, ou `Aguardando Prazo` antes disso.
 - Uma combinação inversor + etapa só pode ser registrada uma vez.
+- A agenda separa etapas ausentes vencidas, previstas para hoje, amanhã ou datas futuras. Exibe todas as lacunas vencidas, sem presumir que uma etapa foi feita porque outra posterior tem leitura.
 
 ## 5. API HTTP
 
@@ -129,6 +136,7 @@ Prefixo: `/api`. Respostas em JSON.
 | `PUT /api/inverters/:id` | Editar fabricante, modelo, SN e potência sem alterar planta ou estado. |
 | `PATCH /api/inverters/:id/status` | Atualizar status; envia `status` e, ao instalar, `serial_number`. |
 | `GET /api/readings` | Listar leituras com eficiência e status calculados. |
+| `GET /api/readings/schedule` | Listar etapas pendentes de inversores ativos, agrupáveis por status e data prevista. |
 | `POST /api/readings` | Criar leitura com `inverter_id`, data, etapa, geração real e observações. |
 | `PUT /api/readings/:id` | Editar data, etapa, geração real e observações; respeita ativação, unicidade de etapa e snapshot esperado. |
 | `DELETE /api/readings/:id` | Excluir leitura. |

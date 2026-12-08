@@ -135,7 +135,7 @@ const PlantEditForm: React.FC<EditorProps & {
           <label className="text-xs text-slate-600">Data de ativação<input aria-label="Data de ativação" type="date" value={activationDate} onChange={(event) => setActivationDate(event.target.value)} required min={saleDate} className={`${inputClass} mt-1`} /></label>
         )}
       </div>
-      {plant.activation_date && <p className="mt-2 text-xs text-slate-500">A ativação não pode ser posterior a nenhuma leitura já registrada.</p>}
+      {plant.activation_date && <p className="mt-2 text-xs text-slate-500">A data de ativação deve ser anterior a todas as leituras já registradas.</p>}
       {error && <p className="mt-2 text-xs text-rose-700">{error}</p>}
       <div className="mt-2 flex gap-2">
         <button disabled={busy} className={saveClass}>{busy ? 'Salvando...' : 'Salvar planta'}</button>

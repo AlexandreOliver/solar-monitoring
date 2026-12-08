@@ -2,7 +2,7 @@
 
 ## 1. Visão geral
 
-O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `1`).
+O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `2`).
 
 ## 2. Relacionamentos
 
@@ -63,7 +63,7 @@ Um índice único parcial `unique_inverter_manufacturer_serial` aplica unicidade
 | --- | --- | --- |
 | `id` | `INTEGER` | Chave primária. |
 | `inverter_id` | `INTEGER` | FK `inverters.id`, `ON DELETE CASCADE`. |
-| `reading_date` | `TEXT` | Data válida `YYYY-MM-DD`, não anterior à ativação da planta. A regra é validada na API. |
+| `reading_date` | `TEXT` | Data válida `YYYY-MM-DD`, estritamente posterior à ativação da planta. A data da vistoria não aceita leitura; a regra é validada na API. |
 | `stage` | `TEXT` | `Dia 1` a `Dia 7`, `6 Meses` ou `1 Ano`; restrito por `CHECK`. |
 | `expected_kwh` | `REAL` | Snapshot positivo calculado pelo backend com a capacidade individual. |
 | `actual_kwh` | `REAL` | Geração real, zero ou maior. |
@@ -80,6 +80,7 @@ Não são persistidos como colunas:
 - Métricas do inversor (média dos Dias 1–7, eficiência dos marcos, contagem de etapas e status).
 - Totais de capacidade e status agregado de planta/cliente.
 - Datas de fim de ciclo e prazos de 6/12 meses.
+- Datas previstas e status das leituras pendentes; são calculados pela API para a agenda e não persistidos.
 
 Fórmula para snapshot da leitura:
 
@@ -102,9 +103,11 @@ Alterar a potência do inversor não recalcula leituras anteriores. Ao editar so
 
 ## 6. Inicialização, seed e dados existentes
 
-Uma base vazia recebe dados fictícios demonstrativos com dois clientes, múltiplas plantas, múltiplos inversores e leituras iniciais. Os documentos e SNs do seed são fictícios e não representam clientes reais.
+Uma base vazia recebe dados fictícios demonstrativos com dois clientes, múltiplas plantas, múltiplos inversores e leituras iniciais. Os documentos e SNs do seed são fictícios e não representam clientes reais. As leituras do seed respeitam a nova regra: Dia 1 ocorre no dia seguinte à ativação.
 
-Uma base da versão atual (`user_version = 1`) é preservada. Bases desconhecidas são rejeitadas para evitar alteração acidental. A versão anterior do protótipo tinha as tabelas `clients` e `readings` no modelo antigo. Como esse modelo não contém documento de cliente nem relações confiáveis de planta/inversor, sua recriação é destrutiva e requer duas proteções:
+Uma base da versão anterior (`user_version = 1`) é migrada transacionalmente para a versão `2`. Para cada inversor com leitura `Dia 1` exatamente na data de ativação, a migração remove essa leitura e renomeia as etapas diárias seguintes (`Dia 2`→`Dia 1` até `Dia 7`→`Dia 6`), preservando datas, geração real e observações. Etapas não registradas permanecem ausentes; nenhuma leitura é criada. Se houver outra etapa na data de ativação ou uma inconsistência que possa causar conflito, a migração é revertida e a inicialização falha para preservar os dados. Leituras existentes fora desses casos não são removidas.
+
+Bases desconhecidas são rejeitadas para evitar alteração acidental. A versão anterior do protótipo tinha as tabelas `clients` e `readings` no modelo antigo. Como esse modelo não contém documento de cliente nem relações confiáveis de planta/inversor, sua recriação é destrutiva e requer duas proteções:
 
 1. Confirme que é uma base local de demonstração e faça cópia de segurança.
 2. Inicialize uma vez com `SOLAR_MONITORING_RESET_LEGACY_DEMO=true`.
@@ -116,7 +119,7 @@ $env:SOLAR_MONITORING_RESET_LEGACY_DEMO = 'true'
 npm run dev
 ```
 
-Ao iniciar, o backend recria apenas o schema legado reconhecido e define `user_version = 1`. Não defina a variável para qualquer base que contenha dados reais; após o reset, remova a variável do terminal com `$env:SOLAR_MONITORING_RESET_LEGACY_DEMO = $null`. Uma migração de dados do legado não é implementada.
+Ao iniciar, o backend recria apenas o schema legado reconhecido e define `user_version = 2`. Não defina a variável para qualquer base que contenha dados reais; após o reset, remova a variável do terminal com `$env:SOLAR_MONITORING_RESET_LEGACY_DEMO = $null`. Uma migração de dados do legado não é implementada.
 
 ## 7. Próxima evolução
 

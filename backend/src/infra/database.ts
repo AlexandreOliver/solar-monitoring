@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import path from 'path';
+import { migrateReadingScheduleV2 } from './migrations/reading-schedule-v2';
 
 const dbPath = process.env.SOLAR_MONITORING_DB_PATH || path.join(__dirname, '../../solar_monitoring.db');
 export const db = new Database(dbPath);
@@ -87,15 +88,22 @@ const seed = db.transaction(() => {
       inverter_id, reading_date, stage, expected_kwh, actual_kwh, observations
     ) VALUES (?, ?, ?, ?, ?, ?)
   `);
-  insertReading.run(inverterA, '2025-01-20', 'Dia 1', 28.5, 26.2, 'Leitura inicial de demonstração.');
-  insertReading.run(inverterA, '2025-01-21', 'Dia 2', 28.5, 29.1, '');
+  insertReading.run(inverterA, '2025-01-21', 'Dia 1', 28.5, 29.1, '');
 });
 
 export function initDatabase(): void {
   const version = Number(db.pragma('user_version', { simple: true }));
-  if (version === 1) return;
-  if (version > 1) {
+  if (version === 2) return;
+  if (version > 2) {
     throw new Error(`Versão de banco ${version} não suportada por esta versão da aplicação.`);
+  }
+  if (version === 1) {
+    const migrate = db.transaction(() => {
+      migrateReadingScheduleV2(db);
+      db.pragma('user_version = 2');
+    });
+    migrate();
+    return;
   }
 
   const tables = db
@@ -138,7 +146,7 @@ export function initDatabase(): void {
     }
     db.exec(schema);
     seed();
+    db.pragma('user_version = 2');
   });
   initialize();
-  db.pragma('user_version = 1');
 }

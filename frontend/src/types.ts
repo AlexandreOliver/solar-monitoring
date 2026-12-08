@@ -63,6 +63,21 @@ export interface Reading {
   observations: string;
 }
 
+export interface ReadingScheduleItem {
+  client_id: number;
+  client_name: string;
+  plant_id: number;
+  plant_name: string;
+  activation_date: string;
+  inverter_id: number;
+  manufacturer: string;
+  model: string;
+  serial_number: string | null;
+  stage: Stage;
+  due_date: string;
+  status: 'overdue' | 'today' | 'tomorrow' | 'upcoming';
+}
+
 export interface InverterSummary {
   id: number;
   plant_id: number;

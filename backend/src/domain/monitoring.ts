@@ -185,6 +185,109 @@ function formatDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+function addDays(date: Date, days: number): Date {
+  const result = new Date(date);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result;
+}
+
+export type ReadingScheduleStatus = 'overdue' | 'today' | 'tomorrow' | 'upcoming';
+
+export interface ReadingScheduleSource {
+  client_id: number;
+  client_name: string;
+  plant_id: number;
+  plant_name: string;
+  activation_date: string;
+  inverter_id: number;
+  manufacturer: string;
+  model: string;
+  serial_number: string | null;
+  recorded_stage: string | null;
+}
+
+export interface ScheduledReading {
+  client_id: number;
+  client_name: string;
+  plant_id: number;
+  plant_name: string;
+  activation_date: string;
+  inverter_id: number;
+  manufacturer: string;
+  model: string;
+  serial_number: string | null;
+  stage: string;
+  due_date: string;
+  status: ReadingScheduleStatus;
+}
+
+function dueDateForStage(activationDate: string, stage: string): string {
+  const activation = new Date(`${activationDate}T00:00:00.000Z`);
+  const dailyStageIndex = VALID_STAGES.slice(0, 7).indexOf(stage);
+  if (dailyStageIndex >= 0) {
+    return formatDate(addDays(activation, dailyStageIndex + 1));
+  }
+  if (stage === '6 Meses') return formatDate(addMonths(activation, 6));
+  if (stage === '1 Ano') return formatDate(addMonths(activation, 12));
+  throw new Error(`Etapa de leitura desconhecida: ${stage}`);
+}
+
+function scheduleStatus(dueDate: string, today: string): ReadingScheduleStatus {
+  if (dueDate < today) return 'overdue';
+  if (dueDate === today) return 'today';
+  if (dueDate === formatDate(addDays(new Date(`${today}T00:00:00.000Z`), 1))) {
+    return 'tomorrow';
+  }
+  return 'upcoming';
+}
+
+export function buildReadingSchedule(
+  sources: ReadingScheduleSource[],
+  today: string
+): ScheduledReading[] {
+  const inverters = new Map<number, {
+    source: ReadingScheduleSource;
+    recordedStages: Set<string>;
+  }>();
+
+  for (const source of sources) {
+    let inverter = inverters.get(source.inverter_id);
+    if (!inverter) {
+      inverter = { source, recordedStages: new Set<string>() };
+      inverters.set(source.inverter_id, inverter);
+    }
+    if (source.recorded_stage) inverter.recordedStages.add(source.recorded_stage);
+  }
+
+  return [...inverters.values()]
+    .flatMap(({ source, recordedStages }) =>
+      VALID_STAGES.filter((stage) => !recordedStages.has(stage)).map((stage) => {
+        const dueDate = dueDateForStage(source.activation_date, stage);
+        return {
+          client_id: source.client_id,
+          client_name: source.client_name,
+          plant_id: source.plant_id,
+          plant_name: source.plant_name,
+          activation_date: source.activation_date,
+          inverter_id: source.inverter_id,
+          manufacturer: source.manufacturer,
+          model: source.model,
+          serial_number: source.serial_number,
+          stage,
+          due_date: dueDate,
+          status: scheduleStatus(dueDate, today)
+        };
+      })
+    )
+    .sort(
+      (left, right) =>
+        left.due_date.localeCompare(right.due_date) ||
+        left.client_name.localeCompare(right.client_name) ||
+        left.plant_name.localeCompare(right.plant_name) ||
+        left.inverter_id - right.inverter_id
+    );
+}
+
 function averageEfficiency(
   readings: ClientReadingRecord[],
   stages: string[]
@@ -229,7 +332,7 @@ export function summarizeInverter(
   const eff6Months = averageEfficiency(readings, ['6 Meses']);
   const eff1Year = averageEfficiency(readings, ['1 Ano']);
   const activation = activationDate ? new Date(`${activationDate}T00:00:00.000Z`) : null;
-  const end7DaysDate = activation ? new Date(activation.getTime() + 6 * 86400000) : null;
+  const end7DaysDate = activation ? addDays(activation, 7) : null;
   const date6Months = activation ? addMonths(activation, 6) : null;
   const date1Year = activation ? addMonths(activation, 12) : null;
   const hasCritical =

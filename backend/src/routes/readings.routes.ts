@@ -3,11 +3,13 @@ import {
   createReading,
   deleteReading,
   editReading,
+  listReadingSchedule,
   listReadings
 } from '../controllers/readings.controller';
 
 const router = Router();
 
+router.get('/schedule', listReadingSchedule);
 router.get('/', listReadings);
 router.post('/', createReading);
 router.put('/:id', editReading);

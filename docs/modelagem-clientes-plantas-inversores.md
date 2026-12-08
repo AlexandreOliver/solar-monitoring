@@ -55,7 +55,8 @@ Aplicar `UNIQUE(manufacturer, serial_number)`, sem diferenciar caixa. Um inverso
 
 - Datas de venda e ativação pertencem à planta; inversores da mesma planta compartilham `activation_date`.
 - Só inversores com status `active` podem receber leituras.
-- `reading_date` não pode ser anterior à data de ativação da planta.
+- `reading_date` deve ser posterior à data de ativação da planta; o dia da vistoria não aceita leitura. O Dia 1 é previsto para o dia seguinte à ativação, e o Dia 7 para sete dias depois.
+- O cronograma é calculado a partir das etapas já registradas e apresenta separadamente as atrasadas, previstas para hoje, amanhã e datas futuras. Não se criam leituras para etapas ausentes.
 - Ativar uma planta após a vistoria promove para `active` os inversores já instalados. Inversores adicionados depois continuam sem leituras até serem ativados explicitamente.
 - Etapas e situação são avaliadas individualmente por inversor; painéis podem agregar por planta/cliente, mas não devem calcular uma média de eficiência somando gerações de inversores diferentes.
 - Ao substituir um equipamento, cadastrar um inversor com novo SN e desativar/decommissionar o anterior; manter leituras históricas ligadas ao equipamento original.
@@ -64,7 +65,7 @@ Aplicar `UNIQUE(manufacturer, serial_number)`, sem diferenciar caixa. Um inverso
 
 SQLite continua adequado ao protótipo. PostgreSQL pode ser avaliado quando a aplicação for multiusuário ou integrada centralmente ao ERP; a estrutura relacional e os IDs internos continuam aplicáveis.
 
-Os registros atuais do protótipo são dados de demonstração e podem ser descartados. A base vazia recebe um seed fictício com cliente multi-planta e planta multi-inversor. O modelo legado não contém dados suficientes para uma migração confiável; o reset exige uma variável de ambiente explícita, reconhecimento do schema legado e confirmação de que o banco é descartável. Nunca executar descarte automático em uma base que possa conter dados reais.
+Os registros atuais do protótipo são dados de demonstração e podem ser descartados. A base vazia recebe um seed fictício com cliente multi-planta e planta multi-inversor. A migração de schema versão 1 remove a leitura Dia 1 que coincida com a vistoria e desloca as etapas diárias seguintes para manter o ciclo começando no dia seguinte, sem alterar as medições restantes. O modelo legado não contém dados suficientes para uma migração confiável; o reset exige uma variável de ambiente explícita, reconhecimento do schema legado e confirmação de que o banco é descartável. Nunca executar descarte automático em uma base que possa conter dados reais.
 
 ## Integração futura com ERP
 

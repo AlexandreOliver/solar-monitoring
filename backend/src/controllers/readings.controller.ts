@@ -3,6 +3,7 @@ import {
   computeStatus,
   daysForStage,
   estimateExpectedKwh,
+  buildReadingSchedule,
   isValidIsoDate,
   VALID_STAGES
 } from '../domain/monitoring';
@@ -10,6 +11,7 @@ import {
   deleteReadingById,
   findReadingById,
   findReadings,
+  findReadingScheduleSources,
   insertReading,
   updateReading as updateReadingRecord
 } from '../infra/repositories/readings.repository';
@@ -38,6 +40,16 @@ export function listReadings(req: Request, res: Response) {
   }
 }
 
+export function listReadingSchedule(_req: Request, res: Response) {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    return res.json(buildReadingSchedule(findReadingScheduleSources(), today));
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Erro ao calcular o cronograma de leituras.' });
+  }
+}
+
 export function createReading(req: Request, res: Response) {
   try {
     const inverterId = Number(req.body.inverter_id);
@@ -61,8 +73,10 @@ export function createReading(req: Request, res: Response) {
     if (!isValidIsoDate(reading_date)) {
       return res.status(400).json({ error: 'Data de leitura inválida (use YYYY-MM-DD).' });
     }
-    if (reading_date < inverter.activation_date) {
-      return res.status(400).json({ error: 'A leitura não pode ser anterior à ativação da planta.' });
+    if (reading_date <= inverter.activation_date) {
+      return res.status(400).json({
+        error: 'A leitura deve ser posterior à data de ativação da planta (vistoria).'
+      });
     }
     if (typeof stage !== 'string' || !VALID_STAGES.includes(stage)) {
       return res.status(400).json({ error: 'Etapa inválida.' });
@@ -132,8 +146,10 @@ export function editReading(req: Request, res: Response) {
     if (!isValidIsoDate(reading_date)) {
       return res.status(400).json({ error: 'Data de leitura inválida (use YYYY-MM-DD).' });
     }
-    if (existing.activation_date && reading_date < existing.activation_date) {
-      return res.status(400).json({ error: 'A leitura não pode ser anterior à ativação da planta.' });
+    if (existing.activation_date && reading_date <= existing.activation_date) {
+      return res.status(400).json({
+        error: 'A leitura deve ser posterior à data de ativação da planta (vistoria).'
+      });
     }
     if (typeof stage !== 'string' || !VALID_STAGES.includes(stage)) {
       return res.status(400).json({ error: 'Etapa inválida.' });

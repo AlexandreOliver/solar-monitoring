@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "test": "tsx --test tests/diagram-import.test.ts",
+    "test": "tsx --test tests/diagram-import.test.ts tests/reading-schedule.test.ts tests/reading-schedule-migration.test.ts",
     "start": "node dist/server.js"
   },
   "dependencies": {

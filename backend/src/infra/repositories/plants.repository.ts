@@ -45,11 +45,13 @@ export function updatePlant(input: {
         SELECT 1
         FROM readings r
         JOIN inverters i ON i.id = r.inverter_id
-        WHERE i.plant_id = ? AND r.reading_date < ?
+        WHERE i.plant_id = ? AND r.reading_date <= ?
         LIMIT 1
       `).get(input.id, activationDate);
       if (earlierReading) {
-        throw new Error('A nova data de ativação não pode ser posterior a uma leitura existente.');
+        throw new Error(
+          'A data de ativação não pode coincidir com uma leitura existente nem ser posterior a ela.'
+        );
       }
     }
     db.prepare(`

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { BarChart3, ClipboardList, CalendarCheck, SunMedium } from 'lucide-react';
+import { BarChart3, ClipboardList, CalendarCheck, CalendarDays, SunMedium } from 'lucide-react';
 import {
   ClientSummary,
   DiagramImportPreview,
@@ -7,33 +7,38 @@ import {
   InverterStatus,
   PlantOnboardingInput,
   Reading,
+  ReadingScheduleItem,
   Stage
 } from './types';
 import { DashboardTab } from './components/DashboardTab';
 import { ReadingsTab } from './components/ReadingsTab';
+import { ReadingScheduleTab } from './components/ReadingScheduleTab';
 import { SchedulesTab } from './components/SchedulesTab';
 
-type TabKey = 'dashboard' | 'readings' | 'schedules';
+type TabKey = 'dashboard' | 'readings' | 'reading-schedule' | 'schedules';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [clients, setClients] = useState<ClientSummary[]>([]);
   const [readings, setReadings] = useState<Reading[]>([]);
+  const [readingSchedule, setReadingSchedule] = useState<ReadingScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedClientFilter, setSelectedClientFilter] = useState<string>('ALL');
 
   const fetchAll = useCallback(async () => {
     try {
-      const [clientsRes, readingsRes] = await Promise.all([
+      const [clientsRes, readingsRes, scheduleRes] = await Promise.all([
         fetch('/api/clients'),
-        fetch('/api/readings')
+        fetch('/api/readings'),
+        fetch('/api/readings/schedule')
       ]);
-      if (!clientsRes.ok || !readingsRes.ok) {
+      if (!clientsRes.ok || !readingsRes.ok || !scheduleRes.ok) {
         throw new Error('Não foi possível carregar os dados do monitoramento.');
       }
       setClients(await clientsRes.json());
       setReadings(await readingsRes.json());
+      setReadingSchedule(await scheduleRes.json());
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Erro ao carregar dados.');
@@ -210,7 +215,7 @@ export default function App() {
             </div>
           </div>
 
-          <nav className="flex gap-1 bg-slate-800 p-1 rounded-xl">
+          <nav className="flex flex-wrap gap-1 bg-slate-800 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab('dashboard')}
@@ -235,6 +240,19 @@ export default function App() {
             >
               <ClipboardList className="w-4 h-4" />
               Leituras
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('reading-schedule')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'reading-schedule'
+                  ? 'bg-sky-700 text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <CalendarDays className="w-4 h-4" />
+              Cronograma
             </button>
 
             <button
@@ -274,6 +292,8 @@ export default function App() {
             onUpdateReading={handleUpdateReading}
             onDeleteReading={handleDeleteReading}
           />
+        ) : activeTab === 'reading-schedule' ? (
+          <ReadingScheduleTab items={readingSchedule} />
         ) : (
           <SchedulesTab
             clients={clients}
