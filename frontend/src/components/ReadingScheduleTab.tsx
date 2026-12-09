@@ -47,7 +47,7 @@ export const ReadingScheduleTab: React.FC<Props> = ({ items }) => (
     <header>
       <h2 className="text-lg font-bold text-slate-900">Cronograma de Leituras</h2>
       <p className="mt-1 text-sm text-slate-600">
-        Leituras pendentes de inversores ativos. O dia da vistoria não entra no ciclo; o Dia 1 é no dia seguinte.
+        A data para lançar uma leitura diária é o dia seguinte ao da geração, quando o dia já está completo.
       </p>
     </header>
 
@@ -75,7 +75,8 @@ export const ReadingScheduleTab: React.FC<Props> = ({ items }) => (
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="px-4 py-3">Data prevista</th>
+                    <th className="px-4 py-3">Data para lançar</th>
+                    <th className="px-4 py-3">Data da geração</th>
                     <th className="px-4 py-3">Etapa</th>
                     <th className="px-4 py-3">Cliente / Planta</th>
                     <th className="px-4 py-3">Inversor</th>
@@ -86,6 +87,9 @@ export const ReadingScheduleTab: React.FC<Props> = ({ items }) => (
                     <tr key={`${item.inverter_id}-${item.stage}`}>
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
                         {formatDate(item.due_date)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        {item.generation_date ? formatDate(item.generation_date) : '—'}
                       </td>
                       <td className="px-4 py-3 text-slate-700">{item.stage}</td>
                       <td className="px-4 py-3 text-slate-700">

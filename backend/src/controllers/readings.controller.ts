@@ -4,6 +4,7 @@ import {
   daysForStage,
   estimateExpectedKwh,
   buildReadingSchedule,
+  getReadingDateIssue,
   isValidIsoDate,
   VALID_STAGES
 } from '../domain/monitoring';
@@ -19,6 +20,19 @@ import {
   findActiveInverterForReading,
   findInverterById
 } from '../infra/repositories/inverters.repository';
+
+function readingDateError(issue: ReturnType<typeof getReadingDateIssue>): string | null {
+  if (issue === 'activation_date') {
+    return 'A leitura deve ser posterior à data de ativação da planta (vistoria).';
+  }
+  if (issue === 'daily_date_not_complete') {
+    return 'Leituras diárias só podem ser registradas para um dia anterior a hoje.';
+  }
+  if (issue === 'edit_date_not_past') {
+    return 'Leituras só podem ser editadas com uma data anterior a hoje.';
+  }
+  return null;
+}
 
 export function listReadings(req: Request, res: Response) {
   try {
@@ -73,14 +87,18 @@ export function createReading(req: Request, res: Response) {
     if (!isValidIsoDate(reading_date)) {
       return res.status(400).json({ error: 'Data de leitura inválida (use YYYY-MM-DD).' });
     }
-    if (reading_date <= inverter.activation_date) {
-      return res.status(400).json({
-        error: 'A leitura deve ser posterior à data de ativação da planta (vistoria).'
-      });
-    }
     if (typeof stage !== 'string' || !VALID_STAGES.includes(stage)) {
       return res.status(400).json({ error: 'Etapa inválida.' });
     }
+    const dateIssue = getReadingDateIssue(
+      stage,
+      reading_date,
+      inverter.activation_date,
+      new Date().toISOString().slice(0, 10),
+      'create'
+    );
+    const dateError = readingDateError(dateIssue);
+    if (dateError) return res.status(400).json({ error: dateError });
     if (rawActual === undefined || rawActual === null || rawActual === '') {
       return res.status(400).json({ error: 'Geração real (kWh) é obrigatória.' });
     }
@@ -146,14 +164,21 @@ export function editReading(req: Request, res: Response) {
     if (!isValidIsoDate(reading_date)) {
       return res.status(400).json({ error: 'Data de leitura inválida (use YYYY-MM-DD).' });
     }
-    if (existing.activation_date && reading_date <= existing.activation_date) {
-      return res.status(400).json({
-        error: 'A leitura deve ser posterior à data de ativação da planta (vistoria).'
-      });
-    }
     if (typeof stage !== 'string' || !VALID_STAGES.includes(stage)) {
       return res.status(400).json({ error: 'Etapa inválida.' });
     }
+    if (!existing.activation_date) {
+      return res.status(409).json({ error: 'A planta do inversor ainda não foi ativada.' });
+    }
+    const dateIssue = getReadingDateIssue(
+      stage,
+      reading_date,
+      existing.activation_date,
+      new Date().toISOString().slice(0, 10),
+      'edit'
+    );
+    const dateError = readingDateError(dateIssue);
+    if (dateError) return res.status(400).json({ error: dateError });
     if (rawActual === undefined || rawActual === null || rawActual === '') {
       return res.status(400).json({ error: 'Geração real (kWh) é obrigatória.' });
     }

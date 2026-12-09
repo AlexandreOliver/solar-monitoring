@@ -2,6 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Trash2, Filter, X } from 'lucide-react';
 import { ClientSummary, Reading, STAGES, Stage } from '../types';
 
+function dateOffsetFromToday(days: number): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 function dateAfter(value: string): string {
   const date = new Date(`${value}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + 1);
@@ -56,7 +62,7 @@ export const ReadingsTab: React.FC<Props> = ({
     [clients]
   );
   const [inverterId, setInverterId] = useState('');
-  const [readingDate, setReadingDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [readingDate, setReadingDate] = useState<string>(() => dateOffsetFromToday(-1));
   const [stage, setStage] = useState<Stage>('Dia 1');
   const [actualKwh, setActualKwh] = useState<string>('');
   const [observations, setObservations] = useState<string>('');
@@ -80,11 +86,29 @@ export const ReadingsTab: React.FC<Props> = ({
   const minimumReadingDate = selectedInverter?.activation_date
     ? dateAfter(selectedInverter.activation_date)
     : undefined;
+  const today = dateOffsetFromToday(0);
+  const yesterday = dateOffsetFromToday(-1);
+  const isDailyStage = stage.startsWith('Dia ');
+  const maximumReadingDate = isDailyStage ? yesterday : undefined;
+  const hasCompletedDayAvailable =
+    !isDailyStage || !minimumReadingDate || minimumReadingDate <= yesterday;
+
   useEffect(() => {
-    if (minimumReadingDate && readingDate < minimumReadingDate) {
-      setReadingDate(minimumReadingDate);
+    let adjustedDate = readingDate;
+    if (minimumReadingDate && adjustedDate < minimumReadingDate) {
+      adjustedDate = minimumReadingDate;
     }
-  }, [minimumReadingDate, readingDate]);
+    if (
+      isDailyStage &&
+      adjustedDate > yesterday &&
+      (!minimumReadingDate || minimumReadingDate <= yesterday)
+    ) {
+      adjustedDate = yesterday;
+    }
+    if (adjustedDate !== readingDate) {
+      setReadingDate(adjustedDate);
+    }
+  }, [isDailyStage, minimumReadingDate, readingDate, yesterday]);
 
   const expectedKwh = selectedInverter
     ? stage.startsWith('Dia ')
@@ -98,11 +122,27 @@ export const ReadingsTab: React.FC<Props> = ({
       ? ((Number(actualKwh) / expectedKwh) * 100).toFixed(1)
       : null;
 
+  function handleStageChange(value: string) {
+    const nextStage = value as Stage;
+    if (stage.startsWith('Dia ') !== nextStage.startsWith('Dia ')) {
+      setReadingDate(nextStage.startsWith('Dia ') ? yesterday : today);
+    }
+    setStage(nextStage);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
     if (!inverterId) {
       setErrorMsg('Não há inversores ativos para registrar leituras.');
+      return;
+    }
+    if (isDailyStage && readingDate >= today) {
+      setErrorMsg('Leituras diárias só podem ser registradas para um dia anterior a hoje.');
+      return;
+    }
+    if (!hasCompletedDayAvailable) {
+      setErrorMsg('Ainda não há um dia completo após a ativação para registrar.');
       return;
     }
     setSubmitting(true);
@@ -178,7 +218,7 @@ export const ReadingsTab: React.FC<Props> = ({
           <div>
             <h2 className="text-base font-bold text-slate-900">Nova Leitura de Geração</h2>
             <p className="text-xs text-slate-500">
-              Apenas inversores ativos podem receber leituras; a expectativa considera a potência individual.
+              A leitura diária deve representar um dia completo anterior a hoje. A expectativa considera a potência individual.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -224,22 +264,30 @@ export const ReadingsTab: React.FC<Props> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Data</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {isDailyStage ? 'Data da geração' : 'Data da leitura'}
+            </label>
             <input
               type="date"
               value={readingDate}
               min={minimumReadingDate}
+              max={maximumReadingDate}
               onChange={(event) => setReadingDate(event.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               required
             />
+            {isDailyStage && !hasCompletedDayAvailable && (
+              <p className="mt-1 text-xs text-amber-700">
+                Aguarde o próximo dia para registrar a primeira leitura diária.
+              </p>
+            )}
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Etapa</label>
             <select
               value={stage}
-              onChange={(event) => setStage(event.target.value as Stage)}
+              onChange={(event) => handleStageChange(event.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
             >
               {STAGES.map((item) => (
@@ -278,7 +326,7 @@ export const ReadingsTab: React.FC<Props> = ({
           </div>
           <button
             type="submit"
-            disabled={submitting || activeInverters.length === 0}
+            disabled={submitting || activeInverters.length === 0 || !hasCompletedDayAvailable}
             className="inline-flex items-center justify-center gap-2 bg-sky-800 hover:bg-sky-900 disabled:opacity-50 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition-colors"
           >
             <Plus className="w-4 h-4" />
@@ -409,7 +457,7 @@ export const ReadingsTab: React.FC<Props> = ({
                     <td colSpan={10} className="bg-sky-50 px-4 py-3">
                       <form onSubmit={(event) => handleUpdateSubmit(event, reading.id)} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         <label className="text-xs font-semibold text-slate-700">Data
-                          <input type="date" value={editReadingDate} onChange={(event) => setEditReadingDate(event.target.value)} required min={minimumDateForPlant(reading.plant_id)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" />
+                          <input type="date" value={editReadingDate} onChange={(event) => setEditReadingDate(event.target.value)} required min={minimumDateForPlant(reading.plant_id)} max={yesterday} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" />
                         </label>
                         <label className="text-xs font-semibold text-slate-700">Etapa
                           <select value={editStage} onChange={(event) => setEditStage(event.target.value as Stage)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-sm">

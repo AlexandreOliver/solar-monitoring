@@ -63,7 +63,7 @@ Um índice único parcial `unique_inverter_manufacturer_serial` aplica unicidade
 | --- | --- | --- |
 | `id` | `INTEGER` | Chave primária. |
 | `inverter_id` | `INTEGER` | FK `inverters.id`, `ON DELETE CASCADE`. |
-| `reading_date` | `TEXT` | Data válida `YYYY-MM-DD`, estritamente posterior à ativação da planta. A data da vistoria não aceita leitura; a regra é validada na API. |
+| `reading_date` | `TEXT` | Data válida `YYYY-MM-DD`, estritamente posterior à ativação. Leituras diárias novas e todas as edições exigem data anterior a hoje; validação feita pela API. |
 | `stage` | `TEXT` | `Dia 1` a `Dia 7`, `6 Meses` ou `1 Ano`; restrito por `CHECK`. |
 | `expected_kwh` | `REAL` | Snapshot positivo calculado pelo backend com a capacidade individual. |
 | `actual_kwh` | `REAL` | Geração real, zero ou maior. |
@@ -71,6 +71,8 @@ Um índice único parcial `unique_inverter_manufacturer_serial` aplica unicidade
 | `created_at` | `TEXT` | Timestamp SQLite. |
 
 `UNIQUE(inverter_id, stage)` permite no máximo uma leitura por equipamento e etapa. Somente inversores ativos podem receber leituras; essa condição, bem como a comparação com a data de ativação, é verificada pela API.
+
+Leituras diárias novas (Dias 1–7) devem representar um dia completo já encerrado. Qualquer data anterior a hoje pode ser usada para recuperar uma etapa atrasada. A criação dos marcos `6 Meses` e `1 Ano` não tem o limite de data passada; ao editar, todos os tipos de leitura devem ter data anterior a hoje.
 
 ## 4. Campos calculados
 
@@ -80,7 +82,7 @@ Não são persistidos como colunas:
 - Métricas do inversor (média dos Dias 1–7, eficiência dos marcos, contagem de etapas e status).
 - Totais de capacidade e status agregado de planta/cliente.
 - Datas de fim de ciclo e prazos de 6/12 meses.
-- Datas previstas e status das leituras pendentes; são calculados pela API para a agenda e não persistidos.
+- Datas de geração e datas para lançar as etapas diárias, datas previstas dos marcos e status das leituras pendentes; são calculados pela API para a agenda e não persistidos.
 
 Fórmula para snapshot da leitura:
 

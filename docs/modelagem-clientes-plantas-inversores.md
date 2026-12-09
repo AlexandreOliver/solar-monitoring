@@ -56,7 +56,9 @@ Aplicar `UNIQUE(manufacturer, serial_number)`, sem diferenciar caixa. Um inverso
 - Datas de venda e ativação pertencem à planta; inversores da mesma planta compartilham `activation_date`.
 - Só inversores com status `active` podem receber leituras.
 - `reading_date` deve ser posterior à data de ativação da planta; o dia da vistoria não aceita leitura. O Dia 1 é previsto para o dia seguinte à ativação, e o Dia 7 para sete dias depois.
+- Novas leituras diárias aceitam qualquer data anterior a hoje para permitir recuperar atrasos; edição de qualquer etapa também exige data passada. Os marcos de 6/12 meses mantêm a regra de criação atual.
 - O cronograma é calculado a partir das etapas já registradas e apresenta separadamente as atrasadas, previstas para hoje, amanhã e datas futuras. Não se criam leituras para etapas ausentes.
+- Para Dias 1–7, a agenda separa a data completa de geração da data de ação (dia seguinte), usando a data de ação para classificar hoje, amanhã e atraso.
 - Ativar uma planta após a vistoria promove para `active` os inversores já instalados. Inversores adicionados depois continuam sem leituras até serem ativados explicitamente.
 - Etapas e situação são avaliadas individualmente por inversor; painéis podem agregar por planta/cliente, mas não devem calcular uma média de eficiência somando gerações de inversores diferentes.
 - Ao substituir um equipamento, cadastrar um inversor com novo SN e desativar/decommissionar o anterior; manter leituras históricas ligadas ao equipamento original.

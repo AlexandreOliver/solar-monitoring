@@ -171,6 +171,30 @@ export function daysForStage(stage: string): number {
   return 1;
 }
 
+export type ReadingDateIssue =
+  | 'activation_date'
+  | 'daily_date_not_complete'
+  | 'edit_date_not_past';
+
+export function getReadingDateIssue(
+  stage: string,
+  readingDate: string,
+  activationDate: string,
+  today: string,
+  operation: 'create' | 'edit'
+): ReadingDateIssue | null {
+  if (readingDate <= activationDate) return 'activation_date';
+  if (operation === 'edit' && readingDate >= today) return 'edit_date_not_past';
+  if (
+    operation === 'create' &&
+    VALID_STAGES.slice(0, 7).includes(stage) &&
+    readingDate >= today
+  ) {
+    return 'daily_date_not_complete';
+  }
+  return null;
+}
+
 function addMonths(date: Date, months: number): Date {
   const result = new Date(date);
   const day = result.getUTCDate();
@@ -217,18 +241,30 @@ export interface ScheduledReading {
   model: string;
   serial_number: string | null;
   stage: string;
+  generation_date: string | null;
   due_date: string;
   status: ReadingScheduleStatus;
 }
 
-function dueDateForStage(activationDate: string, stage: string): string {
+function datesForStage(
+  activationDate: string,
+  stage: string
+): { generationDate: string | null; actionDate: string } {
   const activation = new Date(`${activationDate}T00:00:00.000Z`);
   const dailyStageIndex = VALID_STAGES.slice(0, 7).indexOf(stage);
   if (dailyStageIndex >= 0) {
-    return formatDate(addDays(activation, dailyStageIndex + 1));
+    const generationDate = addDays(activation, dailyStageIndex + 1);
+    return {
+      generationDate: formatDate(generationDate),
+      actionDate: formatDate(addDays(generationDate, 1))
+    };
   }
-  if (stage === '6 Meses') return formatDate(addMonths(activation, 6));
-  if (stage === '1 Ano') return formatDate(addMonths(activation, 12));
+  if (stage === '6 Meses') {
+    return { generationDate: null, actionDate: formatDate(addMonths(activation, 6)) };
+  }
+  if (stage === '1 Ano') {
+    return { generationDate: null, actionDate: formatDate(addMonths(activation, 12)) };
+  }
   throw new Error(`Etapa de leitura desconhecida: ${stage}`);
 }
 
@@ -262,7 +298,10 @@ export function buildReadingSchedule(
   return [...inverters.values()]
     .flatMap(({ source, recordedStages }) =>
       VALID_STAGES.filter((stage) => !recordedStages.has(stage)).map((stage) => {
-        const dueDate = dueDateForStage(source.activation_date, stage);
+        const { generationDate, actionDate } = datesForStage(
+          source.activation_date,
+          stage
+        );
         return {
           client_id: source.client_id,
           client_name: source.client_name,
@@ -274,8 +313,9 @@ export function buildReadingSchedule(
           model: source.model,
           serial_number: source.serial_number,
           stage,
-          due_date: dueDate,
-          status: scheduleStatus(dueDate, today)
+          generation_date: generationDate,
+          due_date: actionDate,
+          status: scheduleStatus(actionDate, today)
         };
       })
     )

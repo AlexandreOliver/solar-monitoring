@@ -33,13 +33,15 @@ O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. 
 
 O formulário lista apenas inversores `active`. Para registrar, informa inversor, data, etapa, geração real (kWh) e observação opcional. A geração esperada usa a potência DC individual do inversor e é calculada novamente pelo backend; o valor exibido no formulário é apenas uma prévia. A data precisa ser posterior à ativação: o dia da vistoria não aceita leitura, mesmo que o inversor tenha sido ligado durante parte daquele dia.
 
+Leituras `Dia 1` a `Dia 7` devem registrar a geração de um dia completo anterior a hoje. O formulário sugere ontem e não permite hoje nem datas futuras; qualquer data histórica posterior à ativação pode ser usada para recuperar uma etapa atrasada. Os marcos de 6 meses e 1 ano mantêm a regra de criação existente e não recebem esse limite diário. Ao editar qualquer leitura, é possível corrigir datas históricas, mas não salvar uma data de hoje ou futura.
+
 O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiência, status e observações. Pode ser filtrado por cliente, etapa e status. Uma combinação inversor + etapa aceita somente uma leitura; o banco rejeita duplicatas.
 
 ### 3.3 Cronograma de Leituras
 
 A agenda mostra as etapas ainda sem leitura de inversores ativos, agrupadas como **Atrasadas**, **Hoje**, **Amanhã** e **Próximas**. Cada linha informa data prevista, etapa, cliente/planta e inversor/SN. Inclui Dias 1–7 e os marcos de 6 meses e 1 ano. Leituras já cadastradas deixam de aparecer como pendentes; etapas ausentes não são preenchidas automaticamente.
 
-O ciclo diário começa no dia seguinte à ativação: Dia 1 = ativação + 1 dia e Dia 7 = ativação + 7 dias. Os marcos de 6 e 12 meses continuam calculados a partir da data de ativação. A agenda é calculada a partir dos cadastros e leituras, não cria tarefas persistidas nem envia lembretes.
+O ciclo de geração diário começa no dia seguinte à ativação: Dia 1 = ativação + 1 dia e Dia 7 = ativação + 7 dias. Como a equipe só pode registrar um dia completo depois que ele termina, a data para lançar cada etapa diária é o dia seguinte à data da geração. A agenda exibe ambas: **Data da geração** e **Data para lançar**; os grupos atrasada/hoje/amanhã usam a data para lançar. Os marcos de 6 e 12 meses continuam calculados a partir da data de ativação e não são deslocados. A agenda é calculada a partir dos cadastros e leituras, não cria tarefas persistidas nem envia lembretes.
 
 ### 3.4 Clientes, plantas e inversores
 
@@ -66,7 +68,7 @@ Os cadastros podem ser editados na tela **Clientes & Prazos**:
 - Cliente: nome e CPF/CNPJ. Para manter tipo e documento atuais, deixe o campo de novo documento em branco; para mudar o tipo, informe também um novo documento válido. O documento completo não é exposto na listagem.
 - Planta: nome, data de venda e, se já ativada, data de ativação. A data de ativação não pode ser removida, anteceder a venda nem coincidir com ou ser posterior a uma leitura já registrada.
 - Inversor: fabricante, modelo, SN e potência DC. O estado e a planta do inversor são alterados pelos fluxos próprios, não pelo formulário de edição. Alterações de potência não recalculam snapshots de leituras antigas.
-- Leitura: data, etapa, geração real e observações. A data precisa ser posterior à ativação; nem a criação nem a edição aceitam o próprio dia da vistoria. Ao mudar a etapa, a expectativa é recalculada pela potência atual do inversor; nos demais casos, o snapshot de expectativa é preservado. Uma etapa não pode duplicar outra leitura do mesmo inversor.
+- Leitura: data, etapa, geração real e observações. A data precisa ser posterior à ativação; nem a criação nem a edição aceitam o próprio dia da vistoria. Etapas diárias novas exigem uma data anterior a hoje; edição de qualquer etapa também só aceita data passada. Ao mudar a etapa, a expectativa é recalculada pela potência atual do inversor; nos demais casos, o snapshot de expectativa é preservado. Uma etapa não pode duplicar outra leitura do mesmo inversor.
 
 Excluir um cliente também remove plantas, inversores e leituras associados (cascata do banco). A interface pede confirmação antes da exclusão.
 
@@ -109,6 +111,8 @@ Transições suportadas: `planned → installed → active → decommissioned`; 
 - A data de ativação não pode anteceder a data de venda.
 - Leituras precisam ser datas válidas no formato `YYYY-MM-DD` e posteriores à ativação. A data de ativação/vistoria não aceita leitura.
 - Dia 1 vence no dia seguinte à ativação; Dia 7 vence em ativação + 7 dias.
+- Uma etapa diária pode ser registrada para qualquer data anterior a hoje (e posterior à ativação), permitindo lançar dias atrasados sem comparar um dia parcial. A data de ação da agenda para cada Dia 1–7 é um dia após sua data de geração.
+- Na criação de `6 Meses` e `1 Ano`, não se aplica o limite de data passada das leituras diárias. Na edição, qualquer etapa só aceita uma data anterior a hoje.
 - Marcos de 6 e 12 meses são calculados em UTC e ajustados para o último dia do mês quando o dia original não existe no mês resultante.
 - Cada marco fica `Concluído` se houver leitura naquela etapa; sem leitura, fica `Pendente Hoje` quando a data atual alcança o marco, ou `Aguardando Prazo` antes disso.
 - Uma combinação inversor + etapa só pode ser registrada uma vez.
@@ -137,8 +141,8 @@ Prefixo: `/api`. Respostas em JSON.
 | `PATCH /api/inverters/:id/status` | Atualizar status; envia `status` e, ao instalar, `serial_number`. |
 | `GET /api/readings` | Listar leituras com eficiência e status calculados. |
 | `GET /api/readings/schedule` | Listar etapas pendentes de inversores ativos, agrupáveis por status e data prevista. |
-| `POST /api/readings` | Criar leitura com `inverter_id`, data, etapa, geração real e observações. |
-| `PUT /api/readings/:id` | Editar data, etapa, geração real e observações; respeita ativação, unicidade de etapa e snapshot esperado. |
+| `POST /api/readings` | Criar leitura com `inverter_id`, data, etapa, geração real e observações; Dias 1–7 exigem data anterior a hoje, enquanto 6 Meses/1 Ano mantêm a regra atual. |
+| `PUT /api/readings/:id` | Editar data, etapa, geração real e observações; aceita somente datas anteriores a hoje e respeita ativação, unicidade de etapa e snapshot esperado. |
 | `DELETE /api/readings/:id` | Excluir leitura. |
 
 `GET /api/readings` aceita `clientId`, `stage` e `status`; `ALL` desativa o filtro correspondente. Erros de validação retornam `400`, entidades ausentes `404`, conflitos de unicidade/estado `409` e falhas inesperadas `500`.

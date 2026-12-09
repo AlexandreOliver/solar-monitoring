@@ -74,6 +74,7 @@ export interface ReadingScheduleItem {
   model: string;
   serial_number: string | null;
   stage: Stage;
+  generation_date: string | null;
   due_date: string;
   status: 'overdue' | 'today' | 'tomorrow' | 'upcoming';
 }
