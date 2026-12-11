@@ -105,7 +105,11 @@ Alterar a potência do inversor não recalcula leituras anteriores. Ao editar so
 
 ## 6. Inicialização, seed e dados existentes
 
-Uma base vazia recebe dados fictícios demonstrativos com dois clientes, múltiplas plantas, múltiplos inversores e leituras iniciais. Os documentos e SNs do seed são fictícios e não representam clientes reais. As leituras do seed respeitam a nova regra: Dia 1 ocorre no dia seguinte à ativação.
+Uma base vazia recebe dados fictícios demonstrativos com três clientes, cinco plantas e nove inversores. Os documentos e SNs do seed são fictícios e não representam clientes reais.
+
+O seed cobre os quatro estados de inversor (`planned`, `installed`, `active`, `decommissioned`), plantas ativadas e sem ativação, vários perfis de eficiência e marcos semestrais/anuais. As leituras respeitam a regra: Dia 1 ocorre no dia seguinte à ativação.
+
+Para testes locais separados, defina `SOLAR_MONITORING_DB_PATH` antes de iniciar o backend, por exemplo `SOLAR_MONITORING_DB_PATH=solar_monitoring_demo.db`. Bases existentes não são re-seedadas automaticamente.
 
 Uma base da versão anterior (`user_version = 1`) é migrada transacionalmente para a versão `2`. Para cada inversor com leitura `Dia 1` exatamente na data de ativação, a migração remove essa leitura e renomeia as etapas diárias seguintes (`Dia 2`→`Dia 1` até `Dia 7`→`Dia 6`), preservando datas, geração real e observações. Etapas não registradas permanecem ausentes; nenhuma leitura é criada. Se houver outra etapa na data de ativação ou uma inconsistência que possa causar conflito, a migração é revertida e a inicialização falha para preservar os dados. Leituras existentes fora desses casos não são removidas.
 

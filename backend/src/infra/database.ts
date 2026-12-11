@@ -1,6 +1,9 @@
 import Database from 'better-sqlite3';
+import dotenv from 'dotenv';
 import path from 'path';
 import { migrateReadingScheduleV2 } from './migrations/reading-schedule-v2';
+
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 const dbPath = process.env.SOLAR_MONITORING_DB_PATH || path.join(__dirname, '../../solar_monitoring.db');
 export const db = new Database(dbPath);
@@ -62,33 +65,76 @@ const seed = db.transaction(() => {
   const insertClient = db.prepare(`
     INSERT INTO clients (name, document_type, document_number) VALUES (?, ?, ?)
   `);
-  const clientA = Number(insertClient.run('Cliente Exemplo Residencial', 'CPF', '52998224725').lastInsertRowid);
-  const clientB = Number(insertClient.run('Cliente Exemplo Comercial', 'CNPJ', '11222333000181').lastInsertRowid);
+  const clientResidential = Number(insertClient.run('Cliente Exemplo Residencial', 'CPF', '52998224725').lastInsertRowid);
+  const clientCommercial = Number(insertClient.run('Cliente Exemplo Comercial', 'CNPJ', '11222333000181').lastInsertRowid);
+  const clientAgricultural = Number(insertClient.run('Fazenda Demonstrativa', 'CNPJ', '04252011000110').lastInsertRowid);
 
   const insertPlant = db.prepare(`
     INSERT INTO plants (client_id, name, sale_date, activation_date) VALUES (?, ?, ?, ?)
   `);
-  const plantA = Number(insertPlant.run(clientA, 'Residência', '2025-01-10', '2025-01-20').lastInsertRowid);
-  insertPlant.run(clientA, 'Oficina', '2025-02-05', null);
-  const plantB = Number(insertPlant.run(clientB, 'Açaíteria', '2025-02-01', null).lastInsertRowid);
+  const residence = Number(insertPlant.run(clientResidential, 'Residência Demonstrativa', '2025-01-10', '2025-01-20').lastInsertRowid);
+  const workshop = Number(insertPlant.run(clientResidential, 'Oficina Demonstrativa', '2025-02-05', null).lastInsertRowid);
+  const acaiShop = Number(insertPlant.run(clientCommercial, 'Açaíteria Demonstrativa', '2025-02-01', '2025-03-10').lastInsertRowid);
+  const warehouse = Number(insertPlant.run(clientCommercial, 'Depósito Demonstrativo', '2025-03-20', null).lastInsertRowid);
+  const farm = Number(insertPlant.run(clientAgricultural, 'Usina Rural Demonstrativa', '2025-04-01', '2025-04-15').lastInsertRowid);
 
   const insertInverter = db.prepare(`
     INSERT INTO inverters (
       plant_id, manufacturer, model, serial_number, dc_capacity_kwp, status
     ) VALUES (?, ?, ?, ?, ?, ?)
   `);
-  const inverterA = Number(
-    insertInverter.run(plantA, 'Growatt', 'MIN 5000TL-X', 'DEMO-GW-001', 7.5, 'active').lastInsertRowid
+  const residenceGrowatt = Number(
+    insertInverter.run(residence, 'Growatt', 'MIN 5000TL-X', 'DEMO-GW-001', 7.5, 'active').lastInsertRowid
   );
-  insertInverter.run(plantA, 'Solis', 'S6-GR1P3K', 'DEMO-SL-002', 3, 'active');
-  insertInverter.run(plantB, 'Solis', 'S6-GR1P5K', null, 5, 'planned');
+  const residenceSolis = Number(
+    insertInverter.run(residence, 'Solis', 'S6-GR1P3K', 'DEMO-SL-002', 3, 'active').lastInsertRowid
+  );
+  insertInverter.run(workshop, 'Deye', 'SUN-10K-G05', 'DEMO-DY-003', 10, 'installed');
+  insertInverter.run(workshop, 'Huawei', 'SUN2000-6KTL', null, 6, 'planned');
+  const acaiGoodwe = Number(
+    insertInverter.run(acaiShop, 'GoodWe', 'GW5000D-NS', 'DEMO-GW-004', 5.2, 'active').lastInsertRowid
+  );
+  insertInverter.run(acaiShop, 'Fronius', 'Primo 8.2-1', 'DEMO-FR-005', 8.2, 'decommissioned');
+  insertInverter.run(warehouse, 'Sofar', 'HYD 5KTL-3PH', null, 5, 'planned');
+  const farmSungrow = Number(
+    insertInverter.run(farm, 'Sungrow', 'SG20RT', 'DEMO-SG-006', 24, 'active').lastInsertRowid
+  );
+  const farmGrowatt = Number(
+    insertInverter.run(farm, 'Growatt', 'MAX 100KTL3-X LV', 'DEMO-GW-007', 30, 'active').lastInsertRowid
+  );
 
   const insertReading = db.prepare(`
     INSERT INTO readings (
       inverter_id, reading_date, stage, expected_kwh, actual_kwh, observations
     ) VALUES (?, ?, ?, ?, ?, ?)
   `);
-  insertReading.run(inverterA, '2025-01-21', 'Dia 1', 28.5, 29.1, '');
+
+  const growattDaily = [29.1, 26.8, 24.2, 30.4, 22.1, 31.2, 27.5];
+  growattDaily.forEach((actual, index) => {
+    insertReading.run(
+      residenceGrowatt,
+      `2025-01-${21 + index}`,
+      `Dia ${index + 1}`,
+      28.5,
+      actual,
+      index === 3 ? 'Leitura posterior à limpeza dos módulos.' : ''
+    );
+  });
+
+  insertReading.run(residenceGrowatt, '2025-07-20', '6 Meses', 5130, 4488, 'Primeiro marco semestral demonstrativo.');
+  insertReading.run(residenceGrowatt, '2026-01-20', '1 Ano', 10260, 9301, 'Marco anual demonstrativo.');
+
+  insertReading.run(residenceSolis, '2025-01-21', 'Dia 1', 11.4, 12.1, 'Geração dentro da faixa normal.');
+  insertReading.run(residenceSolis, '2025-01-22', 'Dia 2', 11.4, 8.7, 'Possível sombreamento matinal.');
+  insertReading.run(residenceSolis, '2025-01-23', 'Dia 3', 11.4, 6.2, 'Equipamento precisa de acompanhamento.');
+
+  insertReading.run(acaiGoodwe, '2025-03-11', 'Dia 1', 19.76, 18.9, 'Primeira leitura da usina comercial.');
+  insertReading.run(acaiGoodwe, '2025-03-12', 'Dia 2', 19.76, 17.1, 'Desempenho satisfatório.');
+  insertReading.run(acaiGoodwe, '2025-03-13', 'Dia 3', 19.76, 16.2, 'Céu parcialmente nublado.');
+
+  insertReading.run(farmSungrow, '2025-04-16', 'Dia 1', 91.2, 88.4, 'Usina rural em operação normal.');
+  insertReading.run(farmSungrow, '2025-04-17', 'Dia 2', 91.2, 76.5, 'Perda moderada observada.');
+  insertReading.run(farmGrowatt, '2025-04-16', 'Dia 1', 114, 119.4, 'Desempenho acima da estimativa.');
 });
 
 export function initDatabase(): void {

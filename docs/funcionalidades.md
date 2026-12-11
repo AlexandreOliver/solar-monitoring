@@ -47,6 +47,8 @@ O ciclo de geração diário começa no dia seguinte à ativação: Dia 1 = ativ
 
 Na seção de lista, os clientes começam recolhidos e mostram apenas nome, documento mascarado, quantidade de plantas/inversores e capacidade total. Ao expandir um cliente, aparecem suas plantas; cada planta pode ser expandida separadamente para exibir os inversores. Os formulários de edição continuam disponíveis nos respectivos níveis.
 
+A aba possui uma pesquisa por nome ou CPF/CNPJ. O texto é enviado ao backend após uma pequena espera enquanto o usuário digita; nome aceita correspondência parcial e CPF/CNPJ aceita dígitos com pontuação ou sem ela. A pesquisa não altera os dados nem expõe o documento completo. Uma busca vazia restaura a lista completa. Quando não há correspondências, a interface informa que nenhum cliente foi encontrado.
+
 O cadastro foi unificado em um formulário: escolha um cliente existente ou informe um cliente novo, a planta e os inversores juntos. Também é possível escolher uma planta existente para acrescentar inversores. É possível adicionar vários inversores manualmente ou importar um diagrama PDF para preencher sugestões de fabricante, modelo e potência DC. A prévia fica editável; o cadastro só é gravado depois da confirmação.
 
 O importador processa um arquivo por vez no backend local, em memória, com limite de 10 MB. O PDF não é guardado nem enviado a serviços externos. A primeira versão lê PDFs com texto pesquisável; se não houver texto, informa que os dados devem ser preenchidos manualmente. OCR não está incluído.
@@ -125,7 +127,7 @@ Prefixo: `/api`. Respostas em JSON.
 | Método e caminho | Finalidade |
 | --- | --- |
 | `GET /api/health` | Verificar disponibilidade. |
-| `GET /api/clients` | Listar clientes com plantas, inversores e resumos; documento mascarado. |
+| `GET /api/clients?q=<texto>` | Pesquisar clientes por nome ou CPF/CNPJ com plantas, inversores e resumos; `q` é opcional e o documento permanece mascarado. |
 | `POST /api/clients` | Criar cliente com `name`, `document_type` (`CPF`/`CNPJ`) e `document_number`. |
 | `POST /api/plant-onboardings` | Criar uma planta com vários inversores para cliente existente/novo ou acrescentar inversores a uma planta existente; gravação transacional. |
 | `POST /api/diagram-import/preview` | Receber um corpo `application/pdf` (até 10 MB) e extrair sugestões sem gravar dados ou reter o arquivo. |

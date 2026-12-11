@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Calendar,
   ChevronDown,
   ChevronRight,
   Pencil,
+  Search,
   Trash2,
   X
 } from 'lucide-react';
@@ -309,6 +310,47 @@ export const SchedulesTab: React.FC<Props> = ({
   const [expandedPlants, setExpandedPlants] = useState<Record<number, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchedClients, setSearchedClients] = useState<ClientSummary[] | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (!query) {
+      setSearchedClients(null);
+      setSearchLoading(false);
+      setSearchError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setSearchLoading(true);
+    setSearchError(null);
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `/api/clients?q=${encodeURIComponent(query)}`,
+          { signal: controller.signal }
+        );
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Erro ao pesquisar clientes');
+        setSearchedClients(data);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        setSearchError(error instanceof Error ? error.message : 'Erro ao pesquisar clientes');
+      } finally {
+        if (!controller.signal.aborted) setSearchLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [searchQuery, clients]);
+
+  const visibleClients = searchedClients ?? clients;
 
   async function submitAction(action: () => Promise<void>) {
     setSubmitting(true);
@@ -363,8 +405,41 @@ export const SchedulesTab: React.FC<Props> = ({
             <p className="text-xs text-slate-500">Ativar a planta após a vistoria libera os inversores instalados para leitura.</p>
           </div>
         </div>
+        <div className="border-b border-slate-200 px-5 py-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="relative min-w-64 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <span className="sr-only">Pesquisar cliente por nome ou CPF/CNPJ</span>
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Pesquisar por nome ou CPF/CNPJ"
+                className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-9 text-sm"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700"
+                  aria-label="Limpar pesquisa"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </label>
+            <p className="text-xs text-slate-500">
+              {searchLoading
+                ? 'Pesquisando...'
+                : `${visibleClients.length} cliente(s) encontrado(s)`}
+            </p>
+          </div>
+          {searchError && (
+            <p className="mt-2 text-xs text-rose-700">{searchError}</p>
+          )}
+        </div>
         <div className="divide-y divide-slate-200">
-          {clients.map((client) => (
+          {visibleClients.map((client) => (
             <article key={client.id} className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <button
@@ -541,7 +616,13 @@ export const SchedulesTab: React.FC<Props> = ({
               </div>}
             </article>
           ))}
-          {!clients.length && <p className="p-8 text-center text-sm text-slate-500">Cadastre o primeiro cliente.</p>}
+          {!visibleClients.length && (
+            <p className="p-8 text-center text-sm text-slate-500">
+              {searchQuery.trim()
+                ? 'Nenhum cliente encontrado para esta pesquisa.'
+                : 'Cadastre o primeiro cliente.'}
+            </p>
+          )}
         </div>
       </section>
     </div>

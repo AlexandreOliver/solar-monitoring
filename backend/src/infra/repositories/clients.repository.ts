@@ -1,12 +1,29 @@
 import { db } from '../database';
 import { ClientRecord } from '../../domain/monitoring';
 
-export function findAllClients(): ClientRecord[] {
+export function findAllClients(query?: string): ClientRecord[] {
+  const normalizedQuery = query?.trim();
+  if (!normalizedQuery) {
+    return db.prepare(`
+      SELECT id, name, document_type, document_number, created_at
+      FROM clients
+      ORDER BY name COLLATE NOCASE ASC
+    `).all() as ClientRecord[];
+  }
+
+  const documentQuery = normalizedQuery
+    .replace(/[^A-Za-z0-9]/g, '')
+    .toUpperCase();
+  const namePattern = `%${normalizedQuery.toLowerCase()}%`;
+  const documentPattern = `%${documentQuery}%`;
+
   return db.prepare(`
     SELECT id, name, document_type, document_number, created_at
     FROM clients
+    WHERE LOWER(name) LIKE ? COLLATE NOCASE
+      OR UPPER(document_number) LIKE ?
     ORDER BY name COLLATE NOCASE ASC
-  `).all() as ClientRecord[];
+  `).all(namePattern, documentPattern) as ClientRecord[];
 }
 
 export function findClientById(id: number): ClientRecord | undefined {

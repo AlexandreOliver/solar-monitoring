@@ -48,7 +48,22 @@ O servidor iniciará em `http://localhost:4000` e, numa instalação nova, criar
 
 O backend requer uma versão Node.js compatível com `pdf-parse` (Node `>=20.16.0 <21` ou `>=22.3.0`).
 
-Para apontar para outro arquivo de banco, configure `SOLAR_MONITORING_DB_PATH`. Bases legadas do protótipo não são apagadas automaticamente: veja a seção de transição segura em [docs/banco-de-dados.md](docs/banco-de-dados.md) antes de autorizar o reset de uma base que contenha somente dados demonstrativos.
+### Banco fictício para testar em casa
+
+O seed demonstra clientes residenciais, comerciais e rurais, plantas ativadas e aguardando vistoria, inversores planejados/instalados/ativos/desativados e leituras de todos os perfis de eficiência.
+
+A configuração fica em `backend/.env` e é carregada automaticamente pelo backend:
+
+```dotenv
+SOLAR_MONITORING_DB_PATH=solar_monitoring_demo.db
+PORT=4000
+```
+
+A primeira inicialização cria o arquivo `backend/solar_monitoring_demo.db` com dados exclusivamente fictícios. Se o arquivo já tiver sido criado, ele preservará as alterações feitas nos testes. Para usar o banco padrão, remova ou comente `SOLAR_MONITORING_DB_PATH` no `.env`.
+
+Um modelo sem valores locais está disponível em `backend/.env.example`. O arquivo `.env` está protegido pelo `.gitignore`.
+
+Bases existentes não recebem o seed automaticamente. Para apontar para outro arquivo de banco, configure `SOLAR_MONITORING_DB_PATH`. Bases legadas do protótipo não são apagadas automaticamente: veja a seção de transição segura em [docs/banco-de-dados.md](docs/banco-de-dados.md) antes de autorizar o reset de uma base que contenha somente dados demonstrativos.
 
 ### 2. Frontend (React + Vite + TypeScript)
 Em outro terminal:

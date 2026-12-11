@@ -27,9 +27,10 @@ function publicClient(client: ClientRecord) {
   return { ...fields, document_masked: maskDocument(document_number) };
 }
 
-export function listClients(_req: Request, res: Response) {
+export function listClients(req: Request, res: Response) {
   try {
-    const clients = findAllClients();
+    const query = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const clients = findAllClients(query);
     const plants = findAllPlants();
     const inverters = findAllInverters();
     const readings = findReadingsForInverterSummaries();
