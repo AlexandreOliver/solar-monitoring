@@ -22,7 +22,7 @@ O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. 
 
 - KPIs de clientes, plantas, inversores ativos, alertas por leitura e marcos de 6 meses/1 ano pendentes.
 - Lista agrupada por cliente, com uma linha resumida por planta; plantas com vários inversores não repetem o nome da planta em várias linhas.
-- O resumo da planta mostra o pior status entre seus inversores e a quantidade de equipamentos em cada status. Alertas críticos aparecem antes de atenção e normal.
+- O resumo da planta mostra nome, capacidade e os nomes dos estados presentes nos seus inversores, sem repetir quantidades na linha resumida.
 - Expandir uma planta mostra a tabela de inversores com fabricante, modelo, SN, potência, eficiência média dos Dias 1–7, eficiência dos marcos de 6 meses/1 ano e status individual.
 - Não se calcula média de eficiência entre inversores nem se soma sua geração na apresentação resumida.
 - Distribuição de leituras `OK`, `Atenção` e `Alerta Crítico`.

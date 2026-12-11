@@ -8,7 +8,7 @@ import {
   Sun,
   Users
 } from 'lucide-react';
-import { ClientSummary, OverallStatus, PlantSummary, Reading } from '../types';
+import { ClientSummary, OverallStatus, Reading } from '../types';
 
 interface Props {
   clients: ClientSummary[];
@@ -39,26 +39,16 @@ function statusPillClass(status: OverallStatus): string {
 
 function statusLabel(status: OverallStatus): string {
   switch (status) {
-    case 'Verificar Usina':
-      return 'Crítico';
-    case 'Acompanhar':
-      return 'Atenção';
-    case 'Aguardando Vistoria':
-      return 'Vistoria';
-    case 'Sem Leituras':
-      return 'Sem leituras';
-    case 'Sem Inversores':
-      return 'Sem inversores';
-    default:
-      return status;
+    case 'Verificar Usina': return 'Crítico';
+    case 'Acompanhar': return 'Atenção';
+    case 'Aguardando Vistoria': return 'Vistoria';
+    case 'Sem Leituras': return 'Sem leituras';
+    case 'Sem Inversores': return 'Sem inversores';
+    default: return status;
   }
 }
 
-function countInverterStatuses(plant: PlantSummary): Array<{ status: OverallStatus; count: number }> {
-  const counts = new Map<OverallStatus, number>();
-  for (const inverter of plant.inverters) {
-    counts.set(inverter.overall_status, (counts.get(inverter.overall_status) ?? 0) + 1);
-  }
+function uniquePlantStatuses(plant: { inverters: Array<{ overall_status: OverallStatus }> }): OverallStatus[] {
   const priority: OverallStatus[] = [
     'Verificar Usina',
     'Acompanhar',
@@ -69,9 +59,8 @@ function countInverterStatuses(plant: PlantSummary): Array<{ status: OverallStat
     'Desativado',
     'Sem Inversores'
   ];
-  return Array.from(counts, ([status, count]) => ({ status, count })).sort(
-    (left, right) => priority.indexOf(left.status) - priority.indexOf(right.status)
-  );
+  const statuses = new Set(plant.inverters.map((inverter) => inverter.overall_status));
+  return priority.filter((status) => statuses.has(status));
 }
 
 export const DashboardTab: React.FC<Props> = ({ clients, readings, onSelectClientFilter }) => {
@@ -170,7 +159,7 @@ export const DashboardTab: React.FC<Props> = ({ clients, readings, onSelectClien
                   <div className="space-y-2">
                     {client.plants.map((plant) => {
                       const expanded = Boolean(expandedPlantIds[plant.id]);
-                      const statusCounts = countInverterStatuses(plant);
+                      const plantStatuses = uniquePlantStatuses(plant);
                       return (
                         <article key={plant.id} className="overflow-hidden rounded-lg border border-slate-200">
                           <button
@@ -196,25 +185,15 @@ export const DashboardTab: React.FC<Props> = ({ clients, readings, onSelectClien
                                 {plant.total_capacity_kwp.toFixed(2)} kWp · {plant.inverters.length} inversor(es)
                               </span>
                             </span>
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusPillClass(plant.overall_status)}`}
-                              title="Pior status entre os inversores desta planta"
-                            >
-                              {statusLabel(plant.overall_status)}
-                            </span>
                             <span className="flex flex-wrap gap-1.5">
-                              {statusCounts.map(({ status, count }) => (
+                              {plantStatuses.map((status) => (
                                 <span
                                   key={status}
                                   className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${statusPillClass(status)}`}
-                                  aria-label={`${count} inversor(es): ${statusLabel(status)}`}
                                 >
-                                  {count} {statusLabel(status)}
+                                  {statusLabel(status)}
                                 </span>
                               ))}
-                              {!plant.inverters.length && (
-                                <span className="text-xs text-slate-500">Nenhum inversor cadastrado</span>
-                              )}
                             </span>
                           </button>
 
