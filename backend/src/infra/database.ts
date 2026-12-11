@@ -4,6 +4,7 @@ import path from 'path';
 import { migrateReadingScheduleV2 } from './migrations/reading-schedule-v2';
 import { migrateInverterFollowupsV3 } from './migrations/inverter-followups-v3';
 import { migrateReadingCyclesV4 } from './migrations/reading-cycles-v4';
+import { migrateReadingCyclesV5 } from './migrations/reading-cycles-v5';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
@@ -104,6 +105,16 @@ const addDays = (date: Date, days: number): string => {
   return `${year}-${month}-${day}`;
 };
 
+const addMonthsToIsoDate = (value: string, months: number): string => {
+  const result = new Date(`${value}T00:00:00.000Z`);
+  const day = result.getUTCDate();
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
+  result.setUTCDate(Math.min(day, lastDay));
+  return result.toISOString().slice(0, 10);
+};
+
 const seed = db.transaction(() => {
   const today = new Date();
   const insertClient = db.prepare(`
@@ -116,7 +127,13 @@ const seed = db.transaction(() => {
   const insertPlant = db.prepare(`
     INSERT INTO plants (client_id, name, sale_date, activation_date) VALUES (?, ?, ?, ?)
   `);
-  const residence = Number(insertPlant.run(clientResidential, 'Residência Demonstrativa', addDays(today, -75), addDays(today, -65)).lastInsertRowid);
+  const residenceActivationDate = addDays(today, -65);
+  const residence = Number(insertPlant.run(
+    clientResidential,
+    'Residência Demonstrativa',
+    addDays(today, -75),
+    residenceActivationDate
+  ).lastInsertRowid);
   const workshop = Number(insertPlant.run(clientResidential, 'Oficina Demonstrativa', addDays(today, -55), null).lastInsertRowid);
   const acaiShop = Number(insertPlant.run(clientCommercial, 'Açaíteria Demonstrativa', addDays(today, -60), addDays(today, -45)).lastInsertRowid);
   const warehouse = Number(insertPlant.run(clientCommercial, 'Depósito Demonstrativo', addDays(today, -40), null).lastInsertRowid);
@@ -165,8 +182,22 @@ const seed = db.transaction(() => {
     );
   });
 
-  insertReading.run(residenceGrowatt, addDays(today, -60), '6 Meses', 5130, 4488, 'Primeiro marco semestral demonstrativo.');
-  insertReading.run(residenceGrowatt, addDays(today, 90), '1 Ano', 10260, 9301, 'Marco anual demonstrativo.');
+  insertReading.run(
+    residenceGrowatt,
+    addMonthsToIsoDate(residenceActivationDate, 6),
+    '6 Meses',
+    5130,
+    4488,
+    'Primeira leitura do ciclo semestral demonstrativo.'
+  );
+  insertReading.run(
+    residenceGrowatt,
+    addMonthsToIsoDate(residenceActivationDate, 12),
+    '1 Ano',
+    5130,
+    4650,
+    'Segunda leitura do ciclo semestral demonstrativo.'
+  );
 
   insertReading.run(residenceSolis, addDays(today, -44), 'Dia 1', 11.4, 12.1, 'Geração dentro da faixa normal.');
   insertReading.run(residenceSolis, addDays(today, -43), 'Dia 2', 11.4, 8.7, 'Possível sombreamento matinal.');
@@ -231,14 +262,24 @@ const seed = db.transaction(() => {
 
 export function initDatabase(): void {
   const version = Number(db.pragma('user_version', { simple: true }));
-  if (version === 4) return;
-  if (version > 4) {
+  if (version === 5) return;
+  if (version > 5) {
     throw new Error(`Versão de banco ${version} não suportada por esta versão da aplicação.`);
+  }
+  if (version === 4) {
+    const migrate = db.transaction(() => {
+      migrateReadingCyclesV5(db);
+      db.pragma('user_version = 5');
+    });
+    migrate();
+    return;
   }
   if (version === 3) {
     const migrate = db.transaction(() => {
       migrateReadingCyclesV4(db);
       db.pragma('user_version = 4');
+      migrateReadingCyclesV5(db);
+      db.pragma('user_version = 5');
     });
     migrate();
     return;
@@ -249,6 +290,8 @@ export function initDatabase(): void {
       db.pragma('user_version = 3');
       migrateReadingCyclesV4(db);
       db.pragma('user_version = 4');
+      migrateReadingCyclesV5(db);
+      db.pragma('user_version = 5');
     });
     migrate();
     return;
@@ -261,6 +304,8 @@ export function initDatabase(): void {
       db.pragma('user_version = 3');
       migrateReadingCyclesV4(db);
       db.pragma('user_version = 4');
+      migrateReadingCyclesV5(db);
+      db.pragma('user_version = 5');
     });
     migrate();
     return;
@@ -309,6 +354,8 @@ export function initDatabase(): void {
     db.pragma('user_version = 3');
     migrateReadingCyclesV4(db);
     db.pragma('user_version = 4');
+    migrateReadingCyclesV5(db);
+    db.pragma('user_version = 5');
   });
   initialize();
 }

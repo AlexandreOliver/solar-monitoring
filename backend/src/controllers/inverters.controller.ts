@@ -9,7 +9,7 @@ import {
   updateInverterStatus
 } from '../infra/repositories/inverters.repository';
 import { syncAllInverterFollowups } from '../infra/repositories/followups.repository';
-import { ensureInitialReadingCycle } from '../infra/repositories/reading-cycles.repository';
+import { ensureInitialReadingCycles } from '../infra/repositories/reading-cycles.repository';
 
 const validStatuses: InverterStatus[] = ['planned', 'installed', 'active', 'decommissioned'];
 
@@ -111,7 +111,7 @@ export function changeInverterStatus(req: Request, res: Response) {
       serial_number: serialNumber
     });
     if (targetStatus === 'active') {
-      ensureInitialReadingCycle(id, inverter.activation_date as string);
+      ensureInitialReadingCycles(id, inverter.activation_date as string);
     }
     syncAllInverterFollowups();
     return res.json(updated);

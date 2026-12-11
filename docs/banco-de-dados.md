@@ -2,7 +2,7 @@
 
 ## 1. Visão geral
 
-O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `4`).
+O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `5`).
 
 ## 2. Relacionamentos
 
@@ -64,15 +64,16 @@ Um índice único parcial `unique_inverter_manufacturer_serial` aplica unicidade
 | `id` | `INTEGER` | Chave primária. |
 | `inverter_id` | `INTEGER` | FK `inverters.id`, `ON DELETE CASCADE`. |
 | `reading_date` | `TEXT` | Data válida `YYYY-MM-DD`, estritamente posterior à ativação. Leituras diárias novas e todas as edições exigem data anterior a hoje; validação feita pela API. |
-| `stage` | `TEXT` | `Dia 1` a `Dia 7`, `6 Meses` ou `1 Ano`; restrito por `CHECK`. |
 | `expected_kwh` | `REAL` | Snapshot positivo calculado pelo backend com a capacidade individual. |
 | `actual_kwh` | `REAL` | Geração real, zero ou maior. |
 | `observations` | `TEXT` | Texto opcional; padrão vazio. |
 | `created_at` | `TEXT` | Timestamp SQLite. |
+| `cycle_id` | `INTEGER` | FK para o ciclo de leitura que contém este registro. |
+| `cycle_step` | `INTEGER` | Número da leitura dentro do ciclo; maior que zero. |
 
-`UNIQUE(inverter_id, stage)` permite no máximo uma leitura por equipamento e etapa. Somente inversores ativos podem receber leituras; essa condição, bem como a comparação com a data de ativação, é verificada pela API.
+O índice `unique_reading_cycle_step` permite uma leitura por passo dentro de cada ciclo. `stage` não é persistido: a API deriva rótulos como `Dia 3`, `6 Meses` e `1 Ano` do tipo, intervalo e passo do ciclo. Somente inversores ativos podem receber leituras; essa condição e as datas são verificadas pela API.
 
-Leituras diárias novas (Dias 1–7) devem representar um dia completo já encerrado. Qualquer data anterior a hoje pode ser usada para recuperar uma etapa atrasada. A criação dos marcos `6 Meses` e `1 Ano` não tem o limite de data passada; ao editar, todos os tipos de leitura devem ter data anterior a hoje.
+Leituras diárias novas devem representar um dia completo já encerrado e corresponder a um passo do ciclo diário selecionado. Datas dentro da janela podem ser lançadas fora de ordem; datas fora dela são rejeitadas. Leituras semestrais correspondem a passos do ciclo de seis meses; a criação mantém a regra anterior de data, enquanto edições exigem data passada.
 
 ### `inverter_followups`
 
@@ -109,14 +110,18 @@ Uma ação com resultado `resolved` encerra o caso. `monitoring` e `not_resolved
 | `inverter_id` | `INTEGER` | FK do inversor, com exclusão em cascata. |
 | `cycle_number` | `INTEGER` | Número sequencial do ciclo por inversor. |
 | `cycle_type` | `TEXT` | `initial` para Ciclo 1 ou `followup` para ciclos adicionais. |
+| `schedule_type` | `TEXT` | `daily` ou `semiannual`; identifica a programação do ciclo. |
+| `interval_value` | `INTEGER` | Quantidade da unidade entre leituras do ciclo. |
+| `interval_unit` | `TEXT` | `day` ou `month`. |
+| `reading_count` | `INTEGER` | Número de leituras previstas para o ciclo. |
 | `started_at` | `TEXT` | Data inicial do ciclo. |
 | `completed_at` | `TEXT` | Data opcional de conclusão. |
 | `status` | `TEXT` | `open` ou `completed`. |
 | `source_followup_id` | `INTEGER` | Acompanhamento que originou um ciclo adicional, quando houver. |
 
-Somente um ciclo aberto é permitido por inversor. Cada ciclo pode conter até sete leituras diárias. A coluna `cycle_day` em `readings` identifica Dias 1–7 dentro do ciclo, e o índice único impede dois registros no mesmo ciclo/dia.
+Pode haver um ciclo aberto por inversor e tipo de programação, permitindo que o ciclo diário e o semestral coexistam. O ciclo diário usa intervalo de 1 dia e 7 leituras; o ciclo semestral usa intervalo de 6 meses e 2 leituras. Os valores ficam registrados no ciclo para não mudar sua agenda se as configurações padrão forem alteradas no futuro.
 
-Leituras de `6 Meses` e `1 Ano` não recebem ciclo. A migration da versão 4 cria Ciclo 1 para inversores ativos, associa leituras existentes Dia 1–Dia 7 e preserva geração, snapshots e observações.
+No ciclo semestral, o passo 1 vence seis meses após `started_at` e o passo 2 vence doze meses após `started_at`. Cada leitura mede um intervalo próprio de seis meses e usa 180 dias para a geração esperada. No ciclo diário, o backend deriva o passo pela data de geração; Dia 1 é `started_at + 1 dia` e Dia 7 é `started_at + 7 dias`. A migration da versão 5 configura os ciclos existentes, associa leituras diárias e converte os antigos marcos `6 Meses` e `1 Ano` nos passos 1 e 2 do ciclo semestral, sem descartar geração real, snapshots ou observações.
 
 ## 4. Campos calculados
 
@@ -131,13 +136,12 @@ Não são persistidos como colunas:
 Fórmula para snapshot da leitura:
 
 ```text
-mensal = dc_capacity_kwp × 114
-diária (Dia 1–7) = mensal / 30
-6 Meses = mensal × 6
-1 Ano = mensal × 12
+mensal estimada = dc_capacity_kwp × 114
+leitura diária = mensal estimada / 30
+cada intervalo semestral (passos 6 Meses e 1 Ano) = mensal estimada × 6
 ```
 
-Alterar a potência do inversor não recalcula leituras anteriores. Ao editar somente data, geração real ou observação, o snapshot não muda. Se a etapa da leitura for alterada, o backend recalcula `expected_kwh` com a potência atual do inversor e a nova etapa.
+Alterar a potência do inversor não recalcula leituras anteriores. Ao editar somente data, geração real ou observação, o snapshot não muda. Se a leitura for movida para outro tipo de ciclo ou passo, o backend recalcula `expected_kwh` com a potência atual do inversor e o intervalo do ciclo.
 
 ## 5. Integridade e lifecycle
 

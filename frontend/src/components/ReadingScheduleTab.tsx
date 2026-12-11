@@ -84,7 +84,7 @@ export const ReadingScheduleTab: React.FC<Props> = ({ items }) => (
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {groupItems.map((item) => (
-                    <tr key={`${item.inverter_id}-${item.stage}`}>
+                    <tr key={`${item.cycle_id}-${item.cycle_step}`}>
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
                         {formatDate(item.due_date)}
                       </td>

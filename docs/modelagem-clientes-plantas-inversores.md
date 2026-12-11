@@ -45,18 +45,28 @@ Aplicar `UNIQUE(manufacturer, serial_number)`, sem diferenciar caixa. Um inverso
 
 ### Leitura (`readings`)
 
-- `id`, `inverter_id` (FK), `reading_date`, `stage`.
+- `id`, `inverter_id` (FK), `reading_date`, `cycle_id` (FK), `cycle_step`.
 - `expected_kwh`: expectativa calculada pelo backend e guardada como snapshot.
 - `actual_kwh`, `observations` e `created_at`.
 
-`expected_kwh` para o registro usa a potência individual (`dc_capacity_kwp`): mês = `kWp × 114`; Dia 1–7 = mês ÷ 30; 6 meses = mês × 6; 1 ano = mês × 12. Leituras antigas não são recalculadas se a potência do inversor mudar.
+`stage` não é armazenado: a API deriva rótulos como `Dia 1`, `6 Meses` e `1 Ano` do ciclo e passo. A unicidade é aplicada por ciclo + passo, permitindo repetir os mesmos rótulos em ciclos distintos.
+
+### Ciclo de leitura (`reading_cycles`)
+
+- `id`, `inverter_id` (FK), `cycle_number`, `cycle_type`, `started_at`, `status`.
+- `schedule_type`: `daily` ou `semiannual`.
+- `interval_value`, `interval_unit` e `reading_count`: configuração do cronograma capturada no ciclo.
+
+Um inversor pode ter um ciclo aberto de cada tipo. O diário prevê sete leituras com intervalo de um dia; o semestral prevê duas leituras com intervalo de seis meses, vencendo aos seis e doze meses do início. Cada leitura semestral avalia apenas os seis meses do próprio intervalo.
+
+`expected_kwh` usa a potência individual (`dc_capacity_kwp`): mês = `kWp × 114`; cada leitura diária = mês ÷ 30; cada leitura semestral = mês × 6 (180 dias estimados). Leituras antigas não são recalculadas se a potência do inversor mudar.
 
 ## Regras de operação
 
 - Datas de venda e ativação pertencem à planta; inversores da mesma planta compartilham `activation_date`.
 - Só inversores com status `active` podem receber leituras.
-- `reading_date` deve ser posterior à data de ativação da planta; o dia da vistoria não aceita leitura. O Dia 1 é previsto para o dia seguinte à ativação, e o Dia 7 para sete dias depois.
-- Novas leituras diárias aceitam qualquer data anterior a hoje para permitir recuperar atrasos; edição de qualquer etapa também exige data passada. Os marcos de 6/12 meses mantêm a regra de criação atual.
+- `reading_date` deve ser posterior à data de ativação da planta; o dia da vistoria não aceita leitura. No Ciclo 1, Dia 1 é previsto para o dia seguinte à ativação e Dia 7 para sete dias depois; nos ciclos adicionais, os prazos usam a data inicial do ciclo.
+- Novas leituras diárias aceitam datas anteriores a hoje dentro da janela de sete dias do ciclo, inclusive fora de ordem; edição de qualquer etapa também exige data passada. Os marcos semestrais mantêm a regra de criação atual.
 - O cronograma é calculado a partir das etapas já registradas e apresenta separadamente as atrasadas, previstas para hoje, amanhã e datas futuras. Não se criam leituras para etapas ausentes.
 - Para Dias 1–7, a agenda separa a data completa de geração da data de ação (dia seguinte), usando a data de ação para classificar hoje, amanhã e atraso.
 - Ativar uma planta após a vistoria promove para `active` os inversores já instalados. Inversores adicionados depois continuam sem leituras até serem ativados explicitamente.
@@ -67,7 +77,7 @@ Aplicar `UNIQUE(manufacturer, serial_number)`, sem diferenciar caixa. Um inverso
 
 SQLite continua adequado ao protótipo. PostgreSQL pode ser avaliado quando a aplicação for multiusuário ou integrada centralmente ao ERP; a estrutura relacional e os IDs internos continuam aplicáveis.
 
-Os registros atuais do protótipo são dados de demonstração e podem ser descartados. A base vazia recebe um seed fictício com cliente multi-planta e planta multi-inversor. A migração de schema versão 1 remove a leitura Dia 1 que coincida com a vistoria e desloca as etapas diárias seguintes para manter o ciclo começando no dia seguinte, sem alterar as medições restantes. O modelo legado não contém dados suficientes para uma migração confiável; o reset exige uma variável de ambiente explícita, reconhecimento do schema legado e confirmação de que o banco é descartável. Nunca executar descarte automático em uma base que possa conter dados reais.
+Os registros atuais do protótipo são dados de demonstração e podem ser descartados. A base vazia recebe um seed fictício com cliente multi-planta e planta multi-inversor. A migração da versão 1 remove a leitura Dia 1 que coincida com a vistoria e desloca as etapas diárias seguintes para manter o ciclo começando no dia seguinte, sem alterar as medições restantes. A versão 5 substitui a etapa persistida por ciclo + passo e converte as leituras diárias e os marcos históricos nos ciclos configurados, preservando medições e snapshots. O modelo legado não contém dados suficientes para uma migração confiável; o reset exige uma variável de ambiente explícita, reconhecimento do schema legado e confirmação de que o banco é descartável. Nunca executar descarte automático em uma base que possa conter dados reais.
 
 ## Integração futura com ERP
 

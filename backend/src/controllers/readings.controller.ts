@@ -1,11 +1,16 @@
 import { Request, Response } from 'express';
 import {
   computeStatus,
-  daysForStage,
+  daysForCycleInterval,
+  DAILY_STAGES,
   estimateExpectedKwh,
   buildReadingSchedule,
+  cycleDateForStep,
+  cycleStepForReadingDate,
   getReadingDateIssue,
   isValidIsoDate,
+  readingStageForCycle,
+  ReadingScheduleType,
   VALID_STAGES
 } from '../domain/monitoring';
 import {
@@ -24,8 +29,17 @@ import { syncAllInverterFollowups } from '../infra/repositories/followups.reposi
 import {
   completeReadingCycle,
   findOpenReadingCycle,
-  findReadingCycleById
+  findReadingCycleById,
+  syncReadingCycleStatus
 } from '../infra/repositories/reading-cycles.repository';
+
+function readingCycleStage(stage: string): { scheduleType: ReadingScheduleType; step: number } | null {
+  const dailyStep = /^Dia ([1-7])$/.exec(stage);
+  if (dailyStep) return { scheduleType: 'daily', step: Number(dailyStep[1]) };
+  if (stage === '6 Meses') return { scheduleType: 'semiannual', step: 1 };
+  if (stage === '1 Ano') return { scheduleType: 'semiannual', step: 2 };
+  return null;
+}
 
 function readingDateError(issue: ReturnType<typeof getReadingDateIssue>): string | null {
   if (issue === 'activation_date') {
@@ -73,7 +87,8 @@ export function listReadingSchedule(_req: Request, res: Response) {
 export function createReading(req: Request, res: Response) {
   try {
     const inverterId = Number(req.body.inverter_id);
-    const { reading_date, stage, observations = '' } = req.body;
+    const { reading_date, observations = '' } = req.body;
+    const requestedStage: unknown = req.body.stage;
     const rawActual = req.body.actual_kwh;
     if (!Number.isSafeInteger(inverterId) || inverterId <= 0) {
       return res.status(400).json({ error: 'Selecione um inversor válido.' });
@@ -93,34 +108,100 @@ export function createReading(req: Request, res: Response) {
     if (!isValidIsoDate(reading_date)) {
       return res.status(400).json({ error: 'Data de leitura inválida (use YYYY-MM-DD).' });
     }
-    if (typeof stage !== 'string' || !VALID_STAGES.includes(stage)) {
+    if (
+      requestedStage !== undefined &&
+      (typeof requestedStage !== 'string' || !VALID_STAGES.includes(requestedStage))
+    ) {
       return res.status(400).json({ error: 'Etapa inválida.' });
     }
 
-    let cycleId: number | undefined;
-    let cycleDay: number | undefined;
-    if (VALID_STAGES.slice(0, 7).includes(stage)) {
-      cycleId = req.body.cycle_id === undefined
-        ? findOpenReadingCycle(inverterId)?.id
-        : Number(req.body.cycle_id);
-      cycleDay = req.body.cycle_day === undefined
-        ? Number(stage.replace('Dia ', ''))
-        : Number(req.body.cycle_day);
+    const requestedSchedule = typeof requestedStage === 'string'
+      ? readingCycleStage(requestedStage)
+      : null;
+    const scheduleType = requestedSchedule?.scheduleType ?? 'daily';
+    const requestedCycleId = req.body.cycle_id === undefined
+      ? findOpenReadingCycle(inverterId, scheduleType)?.id
+      : Number(req.body.cycle_id);
+    if (
+      requestedCycleId === undefined ||
+      !Number.isSafeInteger(requestedCycleId) ||
+      requestedCycleId <= 0
+    ) {
+      return res.status(409).json({
+        error: scheduleType === 'semiannual'
+          ? 'Não há um ciclo semestral aberto para este inversor.'
+          : 'Inicie ou selecione um ciclo diário para este inversor.'
+      });
+    }
+    const cycle = findReadingCycleById(requestedCycleId);
+    if (!cycle || cycle.inverter_id !== inverterId) {
+      return res.status(409).json({ error: 'O ciclo selecionado não pertence a este inversor.' });
+    }
+    if (cycle.schedule_type !== scheduleType) {
+      return res.status(400).json({ error: 'O tipo da leitura não corresponde ao ciclo selecionado.' });
+    }
+    if (cycle.status !== 'open') {
+      return res.status(409).json({ error: 'Não é possível registrar leitura em um ciclo concluído.' });
+    }
 
-      if (cycleId === undefined || !Number.isSafeInteger(cycleId) || cycleId <= 0) {
-        return res.status(409).json({ error: 'Inicie ou selecione um ciclo de leitura para este inversor.' });
+    let cycleStep: number;
+    if (scheduleType === 'daily') {
+      const inferredStep = cycleStepForReadingDate(
+        cycle.started_at,
+        reading_date,
+        cycle.interval_value,
+        cycle.interval_unit,
+        cycle.reading_count
+      );
+      if (inferredStep === null) {
+        const firstDate = cycleDateForStep(
+          cycle.started_at,
+          cycle.interval_value,
+          cycle.interval_unit,
+          1
+        );
+        const lastDate = cycleDateForStep(
+          cycle.started_at,
+          cycle.interval_value,
+          cycle.interval_unit,
+          cycle.reading_count
+        );
+        return res.status(400).json({
+          error: `A data da geração precisa estar entre ${firstDate} e ${lastDate} para o Ciclo ${cycle.cycle_number}.`
+        });
       }
-      if (!Number.isSafeInteger(cycleDay) || cycleDay < 1 || cycleDay > 7) {
-        return res.status(400).json({ error: 'Dia do ciclo inválido; use um dia de 1 a 7.' });
+      cycleStep = inferredStep;
+    } else {
+      if (!requestedSchedule) {
+        return res.status(400).json({ error: 'Selecione a leitura semestral que deseja registrar.' });
       }
-      const selectedCycleId: number = cycleId;
-      const cycle = findReadingCycleById(selectedCycleId);
-      if (!cycle || cycle.inverter_id !== inverterId) {
-        return res.status(409).json({ error: 'O ciclo selecionado não pertence a este inversor.' });
+      cycleStep = requestedSchedule.step;
+      if (cycleStep > cycle.reading_count) {
+        return res.status(400).json({ error: 'O passo informado não existe neste ciclo.' });
       }
-      if (cycle.status !== 'open') {
-        return res.status(409).json({ error: 'Não é possível registrar leitura em um ciclo concluído.' });
-      }
+    }
+
+    const stage = readingStageForCycle(
+      cycle.schedule_type,
+      cycle.interval_value,
+      cycle.interval_unit,
+      cycleStep
+    );
+    if (
+      typeof requestedStage === 'string' &&
+      DAILY_STAGES.includes(requestedStage) &&
+      requestedStage !== stage
+    ) {
+      return res.status(400).json({
+        error: `Pela data da geração, esta leitura corresponde a ${stage} do Ciclo ${cycle.cycle_number}.`
+      });
+    }
+    const legacyCycleDay = req.body.cycle_day === undefined ? undefined : Number(req.body.cycle_day);
+    const requestedCycleStep = req.body.cycle_step === undefined ? legacyCycleDay : Number(req.body.cycle_step);
+    if (requestedCycleStep !== undefined && requestedCycleStep !== cycleStep) {
+      return res.status(400).json({
+        error: `Pela data e configuração do ciclo, esta leitura corresponde ao passo ${cycleStep}.`
+      });
     }
 
     const dateIssue = getReadingDateIssue(
@@ -141,21 +222,23 @@ export function createReading(req: Request, res: Response) {
       return res.status(400).json({ error: 'Geração real (kWh) deve ser zero ou maior.' });
     }
 
-    const expectedKwh = estimateExpectedKwh(inverter.dc_capacity_kwp, daysForStage(stage));
+    const expectedKwh = estimateExpectedKwh(
+      inverter.dc_capacity_kwp,
+      daysForCycleInterval(cycle.interval_value, cycle.interval_unit)
+    );
     const normalizedObservations =
       typeof observations === 'string' ? observations.trim() : '';
     const id = insertReading({
       inverter_id: inverterId,
       reading_date,
-      stage,
       expected_kwh: expectedKwh,
       actual_kwh: actualKwh,
       observations: normalizedObservations,
-      cycle_id: cycleId,
-      cycle_day: cycleDay
+      cycle_id: cycle.id,
+      cycle_step: cycleStep
     });
     const efficiency = actualKwh / expectedKwh;
-    if (cycleId) completeReadingCycle(cycleId);
+    completeReadingCycle(cycle.id);
     syncAllInverterFollowups();
 
     return res.status(201).json({
@@ -175,12 +258,17 @@ export function createReading(req: Request, res: Response) {
       actual_kwh: actualKwh,
       efficiency,
       status: computeStatus(efficiency),
-      observations: normalizedObservations
+      observations: normalizedObservations,
+      cycle_id: cycle.id,
+      cycle_day: cycle.schedule_type === 'daily' ? cycleStep : null,
+      cycle_step: cycleStep,
+      cycle_number: cycle.cycle_number,
+      schedule_type: cycle.schedule_type
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Erro ao salvar leitura.';
     if (message.includes('UNIQUE')) {
-      return res.status(409).json({ error: 'Já existe uma leitura para esse inversor e etapa.' });
+      return res.status(409).json({ error: 'Já existe uma leitura para esse passo do ciclo.' });
     }
     console.error(err);
     return res.status(500).json({ error: 'Erro ao salvar leitura.' });
@@ -227,41 +315,79 @@ export function editReading(req: Request, res: Response) {
       return res.status(400).json({ error: 'Observações devem ser texto.' });
     }
 
-    const expectedKwh =
-      stage === existing.stage
-        ? existing.expected_kwh
-        : estimateExpectedKwh(existing.dc_capacity_kwp, daysForStage(stage));
-
-    let editCycleId: number | null = null;
-    let editCycleDay: number | null = null;
-    if (VALID_STAGES.slice(0, 7).includes(stage)) {
-      editCycleId = existing.cycle_id ?? findOpenReadingCycle(existing.inverter_id)?.id ?? null;
-      editCycleDay = Number(stage.replace('Dia ', ''));
-      if (!editCycleId) {
-        return res.status(409).json({ error: 'Inicie ou selecione um ciclo de leitura para este inversor.' });
-      }
-      const selectedCycle = findReadingCycleById(editCycleId);
-      if (!selectedCycle || selectedCycle.inverter_id !== existing.inverter_id) {
-        return res.status(409).json({ error: 'O ciclo da leitura não pertence a este inversor.' });
-      }
+    const target = readingCycleStage(stage);
+    if (!target) return res.status(400).json({ error: 'Etapa inválida.' });
+    const existingCycle = existing.cycle_id
+      ? findReadingCycleById(existing.cycle_id)
+      : undefined;
+    const targetCycle = existingCycle?.schedule_type === target.scheduleType
+      ? existingCycle
+      : findOpenReadingCycle(existing.inverter_id, target.scheduleType);
+    if (!targetCycle || targetCycle.inverter_id !== existing.inverter_id) {
+      return res.status(409).json({
+        error: target.scheduleType === 'daily'
+          ? 'Inicie ou selecione um ciclo diário para este inversor.'
+          : 'Não há um ciclo semestral aberto para este inversor.'
+      });
     }
 
-    updateReadingRecord({
+    let cycleStep = target.step;
+    if (target.scheduleType === 'daily') {
+      const stepFromDate = cycleStepForReadingDate(
+        targetCycle.started_at,
+        reading_date,
+        targetCycle.interval_value,
+        targetCycle.interval_unit,
+        targetCycle.reading_count
+      );
+      if (stepFromDate === null) {
+        return res.status(400).json({
+          error: 'A data da leitura não corresponde a um dia do ciclo selecionado.'
+        });
+      }
+      if (stepFromDate !== target.step) {
+        return res.status(400).json({
+          error: `Pela data da geração, esta leitura corresponde a ${readingStageForCycle(
+            targetCycle.schedule_type,
+            targetCycle.interval_value,
+            targetCycle.interval_unit,
+            stepFromDate
+          )}.`
+        });
+      }
+      cycleStep = stepFromDate;
+    }
+
+    const expectedKwh =
+      existing.cycle_id === targetCycle.id && existing.cycle_step === cycleStep
+        ? existing.expected_kwh
+        : estimateExpectedKwh(
+            existing.dc_capacity_kwp,
+            daysForCycleInterval(targetCycle.interval_value, targetCycle.interval_unit)
+          );
+    const updated = updateReadingRecord({
       id,
       reading_date,
-      stage,
       expected_kwh: expectedKwh,
       actual_kwh: actualKwh,
       observations: observations.trim(),
-      cycle_id: editCycleId ?? undefined,
-      cycle_day: editCycleDay ?? undefined
+      cycle_id: targetCycle.id,
+      cycle_step: cycleStep
     });
+    if (updated === 0) return res.status(404).json({ error: 'Leitura não encontrada.' });
+    if (existing.cycle_id) syncReadingCycleStatus(existing.cycle_id);
+    syncReadingCycleStatus(targetCycle.id);
     const efficiency = actualKwh / expectedKwh;
     syncAllInverterFollowups();
     return res.json({
       ...existing,
       reading_date,
       stage,
+      cycle_id: targetCycle.id,
+      cycle_step: cycleStep,
+      cycle_day: target.scheduleType === 'daily' ? cycleStep : null,
+      cycle_number: targetCycle.cycle_number,
+      schedule_type: target.scheduleType,
       expected_kwh: expectedKwh,
       actual_kwh: actualKwh,
       efficiency,
@@ -271,7 +397,7 @@ export function editReading(req: Request, res: Response) {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Erro ao atualizar leitura.';
     if (message.includes('UNIQUE')) {
-      return res.status(409).json({ error: 'Já existe uma leitura para esse inversor e etapa.' });
+      return res.status(409).json({ error: 'Já existe uma leitura para esse passo do ciclo.' });
     }
     console.error(err);
     return res.status(500).json({ error: 'Erro ao atualizar leitura.' });
@@ -288,6 +414,7 @@ export function deleteReading(req: Request, res: Response) {
   if (!existing) return res.status(404).json({ error: 'Leitura não encontrada.' });
   const changes = deleteReadingById(id);
   if (changes === 0) return res.status(404).json({ error: 'Leitura não encontrada.' });
+  if (existing.cycle_id) syncReadingCycleStatus(existing.cycle_id);
   syncAllInverterFollowups();
   return res.json({ deleted: true });
 }

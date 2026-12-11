@@ -12,6 +12,7 @@ export const VALID_STAGES = [
   '6 Meses',
   '1 Ano'
 ];
+export const DAILY_STAGES = VALID_STAGES.slice(0, 7);
 export type OverallStatus =
   | 'Normal'
   | 'Acompanhar'
@@ -75,7 +76,8 @@ export interface ReadingRecord {
   actual_kwh: number;
   observations: string;
   cycle_id: number | null;
-  cycle_day: number | null;
+  cycle_step: number;
+  schedule_type: ReadingScheduleType;
   cycle_number: number | null;
 }
 
@@ -104,6 +106,9 @@ export interface InverterSummary extends InverterRecord {
   overall_status: OverallStatus;
   total_readings: number;
 }
+
+export type ReadingScheduleType = 'daily' | 'semiannual';
+export type ReadingIntervalUnit = 'day' | 'month';
 
 export function isValidIsoDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -168,10 +173,59 @@ export function computeStatus(efficiency: number): ReadingStatus {
   return 'Alerta Crítico';
 }
 
-export function daysForStage(stage: string): number {
-  if (stage === '6 Meses') return 180;
-  if (stage === '1 Ano') return 360;
-  return 1;
+export function readingStageForCycle(
+  scheduleType: ReadingScheduleType,
+  intervalValue: number,
+  intervalUnit: ReadingIntervalUnit,
+  step: number
+): string {
+  if (!Number.isSafeInteger(step) || step < 1) {
+    throw new Error('Número da leitura no ciclo inválido.');
+  }
+  if (scheduleType === 'daily') return `Dia ${step}`;
+  if (intervalUnit === 'month') {
+    const months = intervalValue * step;
+    if (months === 6) return '6 Meses';
+    if (months === 12) return '1 Ano';
+    return `${months} Meses`;
+  }
+  return `Leitura ${step}`;
+}
+
+export function daysForCycleInterval(
+  intervalValue: number,
+  intervalUnit: ReadingIntervalUnit
+): number {
+  if (!Number.isSafeInteger(intervalValue) || intervalValue < 1) {
+    throw new Error('Intervalo de ciclo inválido.');
+  }
+  return intervalUnit === 'month' ? intervalValue * 30 : intervalValue;
+}
+
+export function cycleStepForReadingDate(
+  cycleStartedAt: string,
+  readingDate: string,
+  intervalValue: number,
+  intervalUnit: ReadingIntervalUnit,
+  readingCount: number
+): number | null {
+  if (!isValidIsoDate(cycleStartedAt) || !isValidIsoDate(readingDate)) return null;
+  if (
+    intervalUnit !== 'day' ||
+    !Number.isSafeInteger(intervalValue) ||
+    intervalValue < 1 ||
+    !Number.isSafeInteger(readingCount) ||
+    readingCount < 1
+  ) return null;
+
+  const cycleStart = new Date(`${cycleStartedAt}T00:00:00.000Z`);
+  const generationDate = new Date(`${readingDate}T00:00:00.000Z`);
+  const dayOffset = Math.round(
+    (generationDate.getTime() - cycleStart.getTime()) / 86400000
+  );
+  if (dayOffset < intervalValue || dayOffset % intervalValue !== 0) return null;
+  const step = dayOffset / intervalValue;
+  return step <= readingCount ? step : null;
 }
 
 export type ReadingDateIssue =
@@ -190,7 +244,7 @@ export function getReadingDateIssue(
   if (operation === 'edit' && readingDate >= today) return 'edit_date_not_past';
   if (
     operation === 'create' &&
-    VALID_STAGES.slice(0, 7).includes(stage) &&
+    DAILY_STAGES.includes(stage) &&
     readingDate >= today
   ) {
     return 'daily_date_not_complete';
@@ -230,9 +284,14 @@ export interface ReadingScheduleSource {
   manufacturer: string;
   model: string;
   serial_number: string | null;
-  recorded_stage: string | null;
   cycle_id: number | null;
   cycle_number: number | null;
+  schedule_type: ReadingScheduleType | null;
+  started_at: string | null;
+  interval_value: number | null;
+  interval_unit: ReadingIntervalUnit | null;
+  reading_count: number | null;
+  recorded_step: number | null;
 }
 
 export interface ScheduledReading {
@@ -246,33 +305,68 @@ export interface ScheduledReading {
   model: string;
   serial_number: string | null;
   stage: string;
-  cycle_id: number | null;
+  cycle_id: number;
   cycle_number: number | null;
+  cycle_step: number;
+  schedule_type: ReadingScheduleType;
   generation_date: string | null;
   due_date: string;
   status: ReadingScheduleStatus;
 }
 
-function datesForStage(
-  activationDate: string,
-  stage: string
+export function cycleDateForStep(
+  cycleStartedAt: string,
+  intervalValue: number,
+  intervalUnit: ReadingIntervalUnit,
+  step: number
+): string {
+  if (!isValidIsoDate(cycleStartedAt)) {
+    throw new Error('Data inicial do ciclo inválida.');
+  }
+  if (!Number.isSafeInteger(intervalValue) || intervalValue < 1) {
+    throw new Error('Intervalo de ciclo inválido.');
+  }
+  if (!Number.isSafeInteger(step) || step < 1) {
+    throw new Error('Número da leitura no ciclo inválido.');
+  }
+  if (intervalUnit !== 'day' && intervalUnit !== 'month') {
+    throw new Error('Unidade de intervalo inválida.');
+  }
+
+  const start = new Date(`${cycleStartedAt}T00:00:00.000Z`);
+  const offset = intervalValue * step;
+  if (intervalUnit === 'day') {
+    return formatDate(addDays(start, offset));
+  }
+  return formatDate(addMonths(start, offset));
+}
+
+function datesForCycleStep(
+  source: ReadingScheduleSource,
+  step: number
 ): { generationDate: string | null; actionDate: string } {
-  const activation = new Date(`${activationDate}T00:00:00.000Z`);
-  const dailyStageIndex = VALID_STAGES.slice(0, 7).indexOf(stage);
-  if (dailyStageIndex >= 0) {
-    const generationDate = addDays(activation, dailyStageIndex + 1);
+  if (
+    source.started_at === null ||
+    source.interval_value === null ||
+    source.interval_unit === null ||
+    source.schedule_type === null
+  ) {
+    throw new Error('Configuração do ciclo incompleta.');
+  }
+  const cycleDate = cycleDateForStep(
+    source.started_at,
+    source.interval_value,
+    source.interval_unit,
+    step
+  );
+  if (source.schedule_type === 'daily') {
+    const generationDate = new Date(`${cycleDate}T00:00:00.000Z`);
     return {
-      generationDate: formatDate(generationDate),
+      generationDate: cycleDate,
       actionDate: formatDate(addDays(generationDate, 1))
     };
   }
-  if (stage === '6 Meses') {
-    return { generationDate: null, actionDate: formatDate(addMonths(activation, 6)) };
-  }
-  if (stage === '1 Ano') {
-    return { generationDate: null, actionDate: formatDate(addMonths(activation, 12)) };
-  }
-  throw new Error(`Etapa de leitura desconhecida: ${stage}`);
+  return { generationDate: null, actionDate: cycleDate };
 }
 
 function scheduleStatus(dueDate: string, today: string): ReadingScheduleStatus {
@@ -288,52 +382,69 @@ export function buildReadingSchedule(
   sources: ReadingScheduleSource[],
   today: string
 ): ScheduledReading[] {
-  const inverters = new Map<number, {
+  const cycles = new Map<number, {
     source: ReadingScheduleSource;
-    recordedStages: Set<string>;
+    recordedSteps: Set<number>;
   }>();
 
   for (const source of sources) {
-    let inverter = inverters.get(source.inverter_id);
-    if (!inverter) {
-      inverter = { source, recordedStages: new Set<string>() };
-      inverters.set(source.inverter_id, inverter);
+    const cycleId = source.cycle_id;
+    if (cycleId === null || source.schedule_type === null) continue;
+    let cycle = cycles.get(cycleId);
+    if (!cycle) {
+      cycle = { source, recordedSteps: new Set<number>() };
+      cycles.set(cycleId, cycle);
     }
-    if (source.recorded_stage) inverter.recordedStages.add(source.recorded_stage);
+    if (source.recorded_step !== null) cycle.recordedSteps.add(source.recorded_step);
   }
 
-  return [...inverters.values()]
-    .flatMap(({ source, recordedStages }) =>
-      VALID_STAGES.filter((stage) => !recordedStages.has(stage)).map((stage) => {
-        const { generationDate, actionDate } = datesForStage(
-          source.activation_date,
-          stage
-        );
-        return {
-          client_id: source.client_id,
-          client_name: source.client_name,
-          plant_id: source.plant_id,
-          plant_name: source.plant_name,
-          activation_date: source.activation_date,
-          inverter_id: source.inverter_id,
-          manufacturer: source.manufacturer,
-          model: source.model,
-          serial_number: source.serial_number,
-          stage,
-          cycle_id: source.cycle_id,
-          cycle_number: source.cycle_number,
-          generation_date: generationDate,
-          due_date: actionDate,
-          status: scheduleStatus(actionDate, today)
-        };
-      })
-    )
+  return [...cycles.values()]
+    .flatMap(({ source, recordedSteps }) => {
+      const cycleId = source.cycle_id;
+      const scheduleType = source.schedule_type;
+      const intervalValue = source.interval_value;
+      const intervalUnit = source.interval_unit;
+      const readingCount = source.reading_count;
+      if (
+        cycleId === null ||
+        readingCount === null ||
+        intervalValue === null ||
+        intervalUnit === null ||
+        scheduleType === null
+      ) return [];
+      return Array.from({ length: readingCount }, (_, index) => index + 1)
+        .filter((step) => !recordedSteps.has(step))
+        .map((step) => {
+          const { generationDate, actionDate } = datesForCycleStep(source, step);
+          return {
+            client_id: source.client_id,
+            client_name: source.client_name,
+            plant_id: source.plant_id,
+            plant_name: source.plant_name,
+            activation_date: source.activation_date,
+            inverter_id: source.inverter_id,
+            manufacturer: source.manufacturer,
+            model: source.model,
+            serial_number: source.serial_number,
+            stage: readingStageForCycle(scheduleType, intervalValue, intervalUnit, step),
+            cycle_id: cycleId,
+            cycle_number: source.cycle_number,
+            cycle_step: step,
+            schedule_type: scheduleType,
+            generation_date: generationDate,
+            due_date: actionDate,
+            status: scheduleStatus(actionDate, today)
+          };
+        });
+    })
     .sort(
       (left, right) =>
         left.due_date.localeCompare(right.due_date) ||
         left.client_name.localeCompare(right.client_name) ||
         left.plant_name.localeCompare(right.plant_name) ||
-        left.inverter_id - right.inverter_id
+        left.inverter_id - right.inverter_id ||
+        left.cycle_id - right.cycle_id ||
+        left.cycle_step - right.cycle_step
     );
 }
 
@@ -406,7 +517,7 @@ export function summarizeInverter(
     ...inverter,
     estimated_kwh_daily: estimateExpectedKwh(inverter.dc_capacity_kwp, 1),
     estimated_kwh_6_months: estimateExpectedKwh(inverter.dc_capacity_kwp, 180),
-    estimated_kwh_1_year: estimateExpectedKwh(inverter.dc_capacity_kwp, 360),
+    estimated_kwh_1_year: estimateExpectedKwh(inverter.dc_capacity_kwp, 180),
     end_7_days_date: end7DaysDate ? formatDate(end7DaysDate) : null,
     date_6_months: date6Months ? formatDate(date6Months) : null,
     date_1_year: date1Year ? formatDate(date1Year) : null,

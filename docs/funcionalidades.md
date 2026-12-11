@@ -47,27 +47,27 @@ Os resultados possíveis são `Resolvido`, `Em acompanhamento` e `Não resolvido
 
 ### 3.3 Ciclos de leitura
 
-Ao ativar uma planta, cada inversor instalado promovido a ativo recebe automaticamente o **Ciclo 1**. Esse ciclo contém as etapas **Ciclo 1 · Dia 1** até **Ciclo 1 · Dia 7**.
+Ao ativar uma planta, cada inversor instalado promovido a ativo recebe dois ciclos: o **Ciclo 1 diário**, com sete leituras em intervalos de um dia, e um **ciclo semestral**, com duas leituras em intervalos de seis meses.
 
-Leituras atrasadas podem ser registradas para qualquer data histórica posterior à ativação e anterior a hoje. Dias sem leitura não são presumidos como realizados. O Ciclo 1 é concluído automaticamente após os sete dias serem registrados ou pode ser concluído pela equipe.
+Leituras atrasadas podem ser registradas fora de ordem se a data de geração estiver dentro da janela diária do ciclo e for anterior a hoje. Dias sem leitura não são presumidos como realizados. Cada ciclo é concluído automaticamente quando todas as suas leituras previstas são registradas ou pode ser concluído pela equipe.
 
-A equipe pode iniciar Ciclo 2, Ciclo 3 e ciclos posteriores pelas abas Leituras ou Acompanhamentos. Cada inversor admite apenas um ciclo aberto por vez. Ciclos adicionais podem ser encerrados antes de sete leituras.
+A equipe pode iniciar ciclos diários adicionais pelas abas Leituras ou Acompanhamentos. Um inversor pode manter simultaneamente um ciclo diário e um semestral abertos, mas não mais de um ciclo aberto do mesmo tipo. Ciclos podem ser encerrados manualmente antes de todas as leituras.
 
-As etapas diárias pertencem ao ciclo selecionado. Duas leituras no mesmo ciclo/dia não são permitidas. Marcos de `6 Meses` e `1 Ano` permanecem independentes dos ciclos.
+As etapas diárias pertencem ao ciclo selecionado e são calculadas pela data de geração: Dia 1 é o dia seguinte a `started_at`, até Dia 7 em `started_at + 7 dias`. A equipe pode lançar dias atrasados fora de ordem dentro dessa janela, sem escolher o número do dia. Datas fora da janela são rejeitadas com orientação para iniciar/selecionar o ciclo correto. No ciclo semestral, os passos vencem em `started_at + 6 meses` e `started_at + 12 meses`, apresentados como `6 Meses` e `1 Ano`. O segundo marco representa outro intervalo de seis meses, não o total de doze meses de geração. Uma leitura por ciclo e passo é permitida.
 
 ### 3.2 Leituras
 
-O formulário lista apenas inversores `active`. Para registrar, informa inversor, data, etapa, geração real (kWh) e observação opcional. A geração esperada usa a potência DC individual do inversor e é calculada novamente pelo backend; o valor exibido no formulário é apenas uma prévia. A data precisa ser posterior à ativação: o dia da vistoria não aceita leitura, mesmo que o inversor tenha sido ligado durante parte daquele dia.
+O formulário lista apenas inversores `active`. Para uma leitura diária, informa inversor, ciclo, data da geração, geração real (kWh) e observação opcional; o backend atribui automaticamente o Dia 1–7 com base na data e no início do ciclo. Para uma leitura semestral, seleciona o marco disponível (`6 Meses` ou `1 Ano`) do ciclo semestral aberto. A geração esperada usa a potência DC individual do inversor e é calculada novamente pelo backend; o valor exibido no formulário é apenas uma prévia. A data precisa ser posterior à ativação: o dia da vistoria não aceita leitura, mesmo que o inversor tenha sido ligado durante parte daquele dia.
 
-Leituras `Dia 1` a `Dia 7` devem registrar a geração de um dia completo anterior a hoje. O formulário sugere ontem e não permite hoje nem datas futuras; qualquer data histórica posterior à ativação pode ser usada para recuperar uma etapa atrasada. Os marcos de 6 meses e 1 ano mantêm a regra de criação existente e não recebem esse limite diário. Ao editar qualquer leitura, é possível corrigir datas históricas, mas não salvar uma data de hoje ou futura.
+Leituras `Dia 1` a `Dia 7` devem registrar a geração de um dia completo anterior a hoje. O formulário sugere ontem e não permite hoje nem datas futuras; datas históricas dentro da janela do ciclo podem ser usadas para recuperar etapas atrasadas, inclusive fora de ordem. Os marcos semestrais mantêm a regra de criação existente e não recebem esse limite diário. Cada leitura semestral avalia apenas os seis meses de seu próprio intervalo, com geração esperada de 180 dias. Ao editar qualquer leitura, é possível corrigir datas históricas, mas não salvar uma data de hoje ou futura.
 
-O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiência, status e observações. Pode ser filtrado por cliente, etapa e status. Uma combinação inversor + etapa aceita somente uma leitura; o banco rejeita duplicatas.
+O histórico exibe cliente, planta, inversor/SN, etapa, esperado, real, eficiência, status e observações. Pode ser filtrado por cliente, etapa e status. A etapa exibida é derivada do ciclo e passo. Uma combinação ciclo + passo aceita somente uma leitura; o banco rejeita duplicatas.
 
 ### 3.3 Cronograma de Leituras
 
-A agenda mostra as etapas ainda sem leitura de inversores ativos, agrupadas como **Atrasadas**, **Hoje**, **Amanhã** e **Próximas**. Cada linha informa data prevista, etapa, cliente/planta e inversor/SN. Inclui Dias 1–7 e os marcos de 6 meses e 1 ano. Leituras já cadastradas deixam de aparecer como pendentes; etapas ausentes não são preenchidas automaticamente.
+A agenda mostra as etapas ainda sem leitura nos ciclos abertos de inversores ativos, agrupadas como **Atrasadas**, **Hoje**, **Amanhã** e **Próximas**. Cada linha informa data prevista, etapa, cliente/planta e inversor/SN. Inclui Dias 1–7 e os dois passos do ciclo semestral. Leituras já cadastradas deixam de aparecer como pendentes; etapas ausentes não são preenchidas automaticamente.
 
-O ciclo de geração diário começa no dia seguinte à ativação: Dia 1 = ativação + 1 dia e Dia 7 = ativação + 7 dias. Como a equipe só pode registrar um dia completo depois que ele termina, a data para lançar cada etapa diária é o dia seguinte à data da geração. A agenda exibe ambas: **Data da geração** e **Data para lançar**; os grupos atrasada/hoje/amanhã usam a data para lançar. Os marcos de 6 e 12 meses continuam calculados a partir da data de ativação e não são deslocados. A agenda é calculada a partir dos cadastros e leituras, não cria tarefas persistidas nem envia lembretes.
+No ciclo diário inicial, Dia 1 é o dia seguinte à ativação e Dia 7 é a ativação + 7 dias; nos ciclos adicionais, os prazos usam `started_at`. Como a equipe só pode registrar um dia completo depois que ele termina, a data para lançar cada etapa diária é o dia seguinte à data da geração. A agenda exibe ambas: **Data da geração** e **Data para lançar**; os grupos atrasada/hoje/amanhã usam a data para lançar. No ciclo semestral, os passos vencem seis e doze meses após o `started_at` do ciclo (que começa na ativação); cada passo mede somente seis meses. A agenda é calculada a partir dos cadastros e leituras, não cria tarefas persistidas nem envia lembretes.
 
 ### 3.4 Clientes, plantas e inversores
 
@@ -96,7 +96,7 @@ Os cadastros podem ser editados na tela **Clientes & Prazos**:
 - Cliente: nome e CPF/CNPJ. Para manter tipo e documento atuais, deixe o campo de novo documento em branco; para mudar o tipo, informe também um novo documento válido. O documento completo não é exposto na listagem.
 - Planta: nome, data de venda e, se já ativada, data de ativação. A data de ativação não pode ser removida, anteceder a venda nem coincidir com ou ser posterior a uma leitura já registrada.
 - Inversor: fabricante, modelo, SN e potência DC. O estado e a planta do inversor são alterados pelos fluxos próprios, não pelo formulário de edição. Alterações de potência não recalculam snapshots de leituras antigas.
-- Leitura: data, etapa, geração real e observações. A data precisa ser posterior à ativação; nem a criação nem a edição aceitam o próprio dia da vistoria. Etapas diárias novas exigem uma data anterior a hoje; edição de qualquer etapa também só aceita data passada. Ao mudar a etapa, a expectativa é recalculada pela potência atual do inversor; nos demais casos, o snapshot de expectativa é preservado. Uma etapa não pode duplicar outra leitura do mesmo inversor.
+- Leitura: data, etapa, geração real e observações. A data precisa ser posterior à ativação; nem a criação nem a edição aceitam o próprio dia da vistoria. Etapas diárias novas exigem uma data anterior a hoje; edição de qualquer etapa também só aceita data passada. Ao mudar ciclo ou passo, a expectativa é recalculada pela potência atual do inversor e pelo intervalo; nos demais casos, o snapshot de expectativa é preservado. Um passo não pode duplicar outra leitura no mesmo ciclo.
 
 Excluir um cliente também remove plantas, inversores e leituras associados (cascata do banco). A interface pede confirmação antes da exclusão.
 
@@ -108,8 +108,7 @@ Excluir um cliente também remove plantas, inversores e leituras associados (cas
 geração mensal estimada = potência DC do inversor (kWp) × 114 kWh
 geração diária estimada = geração mensal estimada / 30
 Dia 1 a Dia 7 = geração diária estimada
-6 Meses = geração mensal estimada × 6
-1 Ano = geração mensal estimada × 12
+cada leitura semestral (6 Meses e 1 Ano) = geração mensal estimada × 6
 eficiência = geração real / geração esperada
 ```
 
@@ -138,12 +137,12 @@ Transições suportadas: `planned → installed → active → decommissioned`; 
 
 - A data de ativação não pode anteceder a data de venda.
 - Leituras precisam ser datas válidas no formato `YYYY-MM-DD` e posteriores à ativação. A data de ativação/vistoria não aceita leitura.
-- Dia 1 vence no dia seguinte à ativação; Dia 7 vence em ativação + 7 dias.
-- Uma etapa diária pode ser registrada para qualquer data anterior a hoje (e posterior à ativação), permitindo lançar dias atrasados sem comparar um dia parcial. A data de ação da agenda para cada Dia 1–7 é um dia após sua data de geração.
+- No Ciclo 1, Dia 1 vence no dia seguinte à ativação e Dia 7 em ativação + 7 dias; nos ciclos adicionais, os prazos usam `started_at` do ciclo.
+- Uma etapa diária pode ser registrada para qualquer data anterior a hoje que esteja na janela do ciclo selecionado (e posterior à ativação), permitindo lançar dias atrasados sem comparar um dia parcial. A data de ação da agenda para cada Dia 1–7 é um dia após sua data de geração.
 - Na criação de `6 Meses` e `1 Ano`, não se aplica o limite de data passada das leituras diárias. Na edição, qualquer etapa só aceita uma data anterior a hoje.
-- Marcos de 6 e 12 meses são calculados em UTC e ajustados para o último dia do mês quando o dia original não existe no mês resultante.
+- Os passos semestrais são calculados a partir do início do ciclo: primeiro em seis meses e segundo em doze meses. Ambos avaliam um intervalo de seis meses (180 dias de expectativa). As datas são calculadas em UTC e ajustadas para o último dia do mês quando o dia original não existe no mês resultante.
 - Cada marco fica `Concluído` se houver leitura naquela etapa; sem leitura, fica `Pendente Hoje` quando a data atual alcança o marco, ou `Aguardando Prazo` antes disso.
-- Uma combinação inversor + etapa só pode ser registrada uma vez.
+- Uma combinação ciclo + passo só pode ser registrada uma vez; os rótulos derivados podem se repetir em ciclos diferentes.
 - A agenda separa etapas ausentes vencidas, previstas para hoje, amanhã ou datas futuras. Exibe todas as lacunas vencidas, sem presumir que uma etapa foi feita porque outra posterior tem leitura.
 
 ## 5. API HTTP
@@ -169,19 +168,19 @@ Prefixo: `/api`. Respostas em JSON.
 | `PATCH /api/inverters/:id/status` | Atualizar status; envia `status` e, ao instalar, `serial_number`. |
 | `GET /api/readings` | Listar leituras com eficiência e status calculados. |
 | `GET /api/readings/schedule` | Listar etapas pendentes de inversores ativos, agrupáveis por status e data prevista. |
-| `POST /api/readings` | Criar leitura com `inverter_id`, data, etapa, geração real e observações; Dias 1–7 exigem data anterior a hoje, enquanto 6 Meses/1 Ano mantêm a regra atual. |
-| `PUT /api/readings/:id` | Editar data, etapa, geração real e observações; aceita somente datas anteriores a hoje e respeita ativação, unicidade de etapa e snapshot esperado. |
+| `POST /api/readings` | Criar leitura com inversor, data, geração real e observações; para leituras diárias, informar `cycle_id` opcionalmente e omitir `stage`/`cycle_step` para o backend inferir o passo pela data. Para leituras semestrais, enviar `stage` (`6 Meses` ou `1 Ano`); o backend usa o ciclo semestral aberto. A resposta inclui o `stage` derivado, `cycle_id`, `cycle_step` e `schedule_type`. |
+| `PUT /api/readings/:id` | Editar data, etapa, geração real e observações; aceita somente datas anteriores a hoje e respeita ativação e unicidade de ciclo + passo. A expectativa é preservada se o ciclo/passo não mudar e recalculada ao mover a leitura. |
 | `DELETE /api/readings/:id` | Excluir leitura. |
 | `GET /api/followups?q=&status=&situation=` | Listar acompanhamentos por texto, estado e situação técnica. |
 | `GET /api/followups/:id` | Consultar acompanhamento, leituras recentes e histórico de ações. |
 | `POST /api/followups/:id/actions` | Registrar uma ação com data, tipo, descrição e resultado. |
 | `PATCH /api/followups/:id/status` | Resolver, reabrir ou colocar um caso em acompanhamento. |
-| `GET /api/reading-cycles?inverterId=&status=` | Listar ciclos por inversor e estado. |
-| `POST /api/reading-cycles` | Iniciar Ciclo 1 ou adicional para inversor ativo. |
+| `GET /api/reading-cycles?inverterId=&status=&scheduleType=` | Listar ciclos por inversor, estado e tipo de programação (`daily` ou `semiannual`). |
+| `POST /api/reading-cycles` | Iniciar um ciclo para inversor ativo; `schedule_type` escolhe a programação diária (1 dia × 7 leituras, padrão) ou semestral (6 meses × 2 leituras). |
 | `PATCH /api/reading-cycles/:id/complete` | Concluir um ciclo aberto. |
-| `POST /api/readings` | Para Dias 1–7, aceita opcionalmente `cycle_id` e `cycle_day`; sem ciclo, usa o ciclo aberto compatível do inversor. |
-
 `GET /api/readings` aceita `clientId`, `stage` e `status`; `ALL` desativa o filtro correspondente. Erros de validação retornam `400`, entidades ausentes `404`, conflitos de unicidade/estado `409` e falhas inesperadas `500`.
+
+Para registrar uma leitura diária, `stage` e `cycle_step` podem ser omitidos: o backend usa o ciclo diário aberto do inversor ou o `cycle_id` informado, calcula o passo pela data de geração e devolve a etapa atribuída. A data deve corresponder a um dos sete dias do ciclo. `cycle_day` continua aceito como campo legado de entrada e saída para compatibilidade. Leituras `6 Meses`/`1 Ano` são passos do ciclo semestral, usam `stage` como identificador de entrada e recebem a mesma expectativa de seis meses cada.
 
 O endpoint de cadastro aceita um dos modos abaixo:
 

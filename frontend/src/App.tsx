@@ -56,11 +56,12 @@ export default function App() {
   async function handleCreateReading(payload: {
     inverter_id: number;
     reading_date: string;
-    stage: Stage;
+    stage?: Stage;
     actual_kwh: number;
     observations: string;
     cycle_id?: number;
     cycle_day?: number;
+    cycle_step?: number;
   }) {
     const res = await fetch('/api/readings', {
       method: 'POST',

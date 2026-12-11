@@ -22,11 +22,12 @@ interface Props {
   onCreateReading: (payload: {
     inverter_id: number;
     reading_date: string;
-    stage: Stage;
+    stage?: Stage;
     actual_kwh: number;
     observations: string;
     cycle_id?: number;
     cycle_day?: number;
+    cycle_step?: number;
   }) => Promise<void>;
   onUpdateReading: (id: number, payload: {
     reading_date: string;
@@ -36,6 +37,8 @@ interface Props {
   }) => Promise<void>;
   onDeleteReading: (id: number) => Promise<void>;
 }
+
+type ReadingEntryStage = 'daily' | '6 Meses' | '1 Ano';
 
 export const ReadingsTab: React.FC<Props> = ({
   clients,
@@ -65,7 +68,7 @@ export const ReadingsTab: React.FC<Props> = ({
   );
   const [inverterId, setInverterId] = useState('');
   const [readingDate, setReadingDate] = useState<string>(() => dateOffsetFromToday(-1));
-  const [stage, setStage] = useState<Stage>('Dia 1');
+  const [entryStage, setEntryStage] = useState<ReadingEntryStage>('daily');
   const [actualKwh, setActualKwh] = useState<string>('');
   const [observations, setObservations] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
@@ -100,47 +103,102 @@ export const ReadingsTab: React.FC<Props> = ({
         if (!response.ok) throw new Error(data.error || 'Erro ao buscar ciclos');
         setCycles(data);
         setSelectedCycleId((current) =>
-          data.some((cycle: ReadingCycle) => String(cycle.id) === current)
+          data.some((cycle: ReadingCycle) =>
+            cycle.schedule_type === 'daily' && String(cycle.id) === current
+          )
             ? current
-            : data[0]
-              ? String(data[0].id)
+            : data.find((cycle: ReadingCycle) => cycle.schedule_type === 'daily')
+              ? String(data.find((cycle: ReadingCycle) => cycle.schedule_type === 'daily').id)
               : ''
         );
       })
       .catch((error) => setErrorMsg(error instanceof Error ? error.message : 'Erro ao buscar ciclos'));
   }, [inverterId]);
+  const dailyCycles = cycles.filter((cycle) => cycle.schedule_type === 'daily');
+  const semiannualCycle = cycles.find((cycle) => cycle.schedule_type === 'semiannual');
+  const availableSemiannualStages = useMemo(
+    () =>
+      (['6 Meses', '1 Ano'] as const).filter((_, index) =>
+        semiannualCycle &&
+        semiannualCycle.status === 'open' &&
+        !readings.some((reading) =>
+          reading.inverter_id === Number(inverterId) &&
+          reading.cycle_id === semiannualCycle.id &&
+          reading.cycle_step === index + 1
+        )
+      ),
+    [inverterId, readings, semiannualCycle]
+  );
+  useEffect(() => {
+    if (
+      entryStage !== 'daily' &&
+      !availableSemiannualStages.includes(entryStage) &&
+      availableSemiannualStages.length
+    ) {
+      setEntryStage(availableSemiannualStages[0]);
+    } else if (entryStage !== 'daily' && !availableSemiannualStages.length) {
+      setEntryStage('daily');
+    }
+  }, [availableSemiannualStages, entryStage]);
   const selectedInverter = activeInverters.find((inverter) => String(inverter.id) === inverterId);
-  const minimumReadingDate = selectedInverter?.activation_date
+  const plantMinimumReadingDate = selectedInverter?.activation_date
     ? dateAfter(selectedInverter.activation_date)
     : undefined;
+  const selectedCycle = cycles.find(
+    (cycle) =>
+      String(cycle.id) === selectedCycleId &&
+      cycle.inverter_id === Number(inverterId) &&
+      cycle.schedule_type === 'daily'
+  );
   const today = dateOffsetFromToday(0);
   const yesterday = dateOffsetFromToday(-1);
-  const isDailyStage = stage.startsWith('Dia ');
-  const maximumReadingDate = isDailyStage ? yesterday : undefined;
+  const isDailyStage = entryStage === 'daily';
+  const cycleMinimumReadingDate = selectedCycle
+    ? dateOffsetFromTodayFrom(selectedCycle.started_at, selectedCycle.interval_value)
+    : undefined;
+  const cycleMaximumReadingDate = selectedCycle
+    ? dateOffsetFromTodayFrom(
+        selectedCycle.started_at,
+        selectedCycle.interval_value * selectedCycle.reading_count
+      )
+    : undefined;
+  const minimumReadingDate = isDailyStage
+    ? [plantMinimumReadingDate, cycleMinimumReadingDate]
+        .filter((date): date is string => Boolean(date))
+        .sort()
+        .pop()
+    : plantMinimumReadingDate;
+  const maximumReadingDate = isDailyStage
+    ? [yesterday, cycleMaximumReadingDate].filter(Boolean).sort()[0]
+    : undefined;
   const hasCompletedDayAvailable =
-    !isDailyStage || !minimumReadingDate || minimumReadingDate <= yesterday;
+    !isDailyStage ||
+    Boolean(
+      selectedCycle &&
+        minimumReadingDate &&
+        maximumReadingDate &&
+        minimumReadingDate <= maximumReadingDate
+    );
+  const hasAvailableMilestone =
+    isDailyStage || availableSemiannualStages.includes(entryStage);
 
   useEffect(() => {
     let adjustedDate = readingDate;
     if (minimumReadingDate && adjustedDate < minimumReadingDate) {
       adjustedDate = minimumReadingDate;
     }
-    if (
-      isDailyStage &&
-      adjustedDate > yesterday &&
-      (!minimumReadingDate || minimumReadingDate <= yesterday)
-    ) {
-      adjustedDate = yesterday;
+    if (maximumReadingDate && adjustedDate > maximumReadingDate) {
+      adjustedDate = maximumReadingDate;
     }
     if (adjustedDate !== readingDate) {
       setReadingDate(adjustedDate);
     }
-  }, [isDailyStage, minimumReadingDate, readingDate, yesterday]);
+  }, [isDailyStage, maximumReadingDate, minimumReadingDate, readingDate]);
 
   const expectedKwh = selectedInverter
-    ? stage.startsWith('Dia ')
+    ? isDailyStage
       ? selectedInverter.estimated_kwh_daily
-      : stage === '6 Meses'
+      : entryStage === '6 Meses'
       ? selectedInverter.estimated_kwh_6_months
       : selectedInverter.estimated_kwh_1_year
     : null;
@@ -149,12 +207,18 @@ export const ReadingsTab: React.FC<Props> = ({
       ? ((Number(actualKwh) / expectedKwh) * 100).toFixed(1)
       : null;
 
-  function handleStageChange(value: string) {
-    const nextStage = value as Stage;
-    if (stage.startsWith('Dia ') !== nextStage.startsWith('Dia ')) {
-      setReadingDate(nextStage.startsWith('Dia ') ? yesterday : today);
+  function handleEntryStageChange(value: string) {
+    const nextStage = value as ReadingEntryStage;
+    if ((entryStage === 'daily') !== (nextStage === 'daily')) {
+      setReadingDate(nextStage === 'daily' ? yesterday : today);
     }
-    setStage(nextStage);
+    setEntryStage(nextStage);
+  }
+
+  function dateOffsetFromTodayFrom(value: string, days: number): string {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
   }
 
   async function handleStartCycle() {
@@ -197,6 +261,10 @@ export const ReadingsTab: React.FC<Props> = ({
       setErrorMsg('Ainda não há um dia completo após a ativação para registrar.');
       return;
     }
+    if (!hasAvailableMilestone) {
+      setErrorMsg('Não há leituras pendentes no ciclo semestral deste inversor.');
+      return;
+    }
     if (isDailyStage && !selectedCycleId) {
       setErrorMsg('Inicie ou selecione um ciclo de leitura antes de registrar.');
       return;
@@ -206,12 +274,10 @@ export const ReadingsTab: React.FC<Props> = ({
       await onCreateReading({
         inverter_id: Number(inverterId),
         reading_date: readingDate,
-        stage,
+        ...(!isDailyStage ? { stage: entryStage } : {}),
         actual_kwh: Number(actualKwh),
         observations,
-        ...(isDailyStage && selectedCycleId
-          ? { cycle_id: Number(selectedCycleId), cycle_day: Number(stage.replace('Dia ', '')) }
-          : {})
+        ...(isDailyStage ? { cycle_id: Number(selectedCycleId) } : {})
       });
       setActualKwh('');
       setObservations('');
@@ -332,9 +398,9 @@ export const ReadingsTab: React.FC<Props> = ({
                   className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
                   <option value="" disabled>Selecione um ciclo...</option>
-                  {cycles.map((cycle) => (
+                  {dailyCycles.map((cycle) => (
                     <option key={cycle.id} value={cycle.id}>
-                      Ciclo {cycle.cycle_number} · {cycle.recorded_days}/7 dias
+                      Ciclo {cycle.cycle_number} · {cycle.recorded_readings}/{cycle.reading_count} leituras
                     </option>
                   ))}
                 </select>
@@ -365,24 +431,30 @@ export const ReadingsTab: React.FC<Props> = ({
             />
             {isDailyStage && !hasCompletedDayAvailable && (
               <p className="mt-1 text-xs text-amber-700">
-                Aguarde o próximo dia para registrar a primeira leitura diária.
+                Selecione um ciclo com uma data completa dentro dos sete dias para registrar.
               </p>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Etapa</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Tipo de leitura</label>
             <select
-              value={stage}
-              onChange={(event) => handleStageChange(event.target.value)}
+              value={entryStage}
+              onChange={(event) => handleEntryStageChange(event.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
             >
-              {STAGES.map((item) => (
+              <option value="daily">Leitura diária (dia automático pelo ciclo)</option>
+              {availableSemiannualStages.map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>
               ))}
             </select>
+            {!isDailyStage && !hasAvailableMilestone && (
+              <p className="mt-1 text-xs text-amber-700">
+                Não há leituras semestrais pendentes para este inversor.
+              </p>
+            )}
           </div>
 
           <div>
@@ -413,7 +485,12 @@ export const ReadingsTab: React.FC<Props> = ({
           </div>
           <button
             type="submit"
-            disabled={submitting || activeInverters.length === 0 || !hasCompletedDayAvailable}
+            disabled={
+              submitting ||
+              activeInverters.length === 0 ||
+              !hasCompletedDayAvailable ||
+              !hasAvailableMilestone
+            }
             className="inline-flex items-center justify-center gap-2 bg-sky-800 hover:bg-sky-900 disabled:opacity-50 text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition-colors"
           >
             <Plus className="w-4 h-4" />
@@ -503,8 +580,8 @@ export const ReadingsTab: React.FC<Props> = ({
                   </td>
                   <td className="px-3 py-3 text-center">
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 text-xs font-semibold">
-                      {reading.cycle_number && reading.cycle_day
-                        ? `Ciclo ${reading.cycle_number} · Dia ${reading.cycle_day}`
+                      {reading.cycle_number && reading.cycle_step
+                        ? `Ciclo ${reading.cycle_number} · ${reading.stage}`
                         : reading.stage}
                     </span>
                   </td>

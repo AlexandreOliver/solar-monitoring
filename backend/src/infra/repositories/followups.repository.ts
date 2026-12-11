@@ -1,5 +1,9 @@
 import { db } from '../database';
 import { summarizeInverter } from '../../domain/monitoring';
+import {
+  findReadings,
+  findReadingsForInverterSummaries
+} from './readings.repository';
 
 export type FollowupStatus = 'open' | 'monitoring' | 'resolved';
 export type FollowupActionType = 'cleaning' | 'inspection' | 'diagnosis' | 'customer_contact' | 'configuration' | 'repair' | 'other';
@@ -15,10 +19,7 @@ export function syncAllInverterFollowups(): void {
     JOIN plants p ON p.id = i.plant_id
   `).all() as Array<any>;
 
-  const readings = db.prepare(`
-    SELECT id, inverter_id, reading_date, stage, expected_kwh, actual_kwh
-    FROM readings
-  `).all() as Array<any>;
+  const readings = findReadingsForInverterSummaries();
 
   const sync = db.transaction(() => {
     for (const inverter of inverters) {
@@ -58,6 +59,7 @@ export function syncInverterFollowup(inverterId: number): void {
 }
 
 export function findFollowups(filters: { status?: string; situation?: string; query?: string } = {}) {
+  const readings = findReadingsForInverterSummaries();
   const rows = db.prepare(`
     SELECT
       f.id, f.inverter_id, f.status, f.opened_at, f.resolved_at,
@@ -69,10 +71,10 @@ export function findFollowups(filters: { status?: string; situation?: string; qu
       p.activation_date,
       (SELECT COUNT(*) FROM followup_actions a WHERE a.followup_id = f.id) AS action_count,
       (SELECT a.action_date FROM followup_actions a WHERE a.followup_id = f.id ORDER BY a.action_date DESC, a.id DESC LIMIT 1) AS last_action_date,
-      (SELECT r.stage FROM readings r WHERE r.inverter_id = i.id ORDER BY r.reading_date DESC, r.id DESC LIMIT 1) AS last_stage,
-      (SELECT r.reading_date FROM readings r WHERE r.inverter_id = i.id ORDER BY r.reading_date DESC, r.id DESC LIMIT 1) AS last_reading_date,
-      (SELECT r.actual_kwh FROM readings r WHERE r.inverter_id = i.id ORDER BY r.reading_date DESC, r.id DESC LIMIT 1) AS last_actual_kwh,
-      (SELECT r.expected_kwh FROM readings r WHERE r.inverter_id = i.id ORDER BY r.reading_date DESC, r.id DESC LIMIT 1) AS last_expected_kwh
+      NULL AS last_stage,
+      NULL AS last_reading_date,
+      NULL AS last_actual_kwh,
+      NULL AS last_expected_kwh
     FROM inverter_followups f
     JOIN inverters i ON i.id = f.inverter_id
     JOIN plants p ON p.id = i.plant_id
@@ -83,16 +85,24 @@ export function findFollowups(filters: { status?: string; situation?: string; qu
   const today = new Date().toISOString().slice(0, 10);
   return rows
     .map((row) => {
-      const readings = db.prepare(`
-        SELECT id, inverter_id, reading_date, stage, expected_kwh, actual_kwh
-        FROM readings WHERE inverter_id = ?
-      `).all(row.inverter_id) as Array<any>;
+      const inverterReadings = readings.filter((reading) => reading.inverter_id === row.inverter_id);
       const inverter = db.prepare(`
         SELECT id, plant_id, manufacturer, model, serial_number, dc_capacity_kwp, status, created_at
         FROM inverters WHERE id = ?
       `).get(row.inverter_id) as any;
-      const summary = summarizeInverter(inverter, row.activation_date, readings, today);
-      return { ...row, situation: summary.overall_status };
+      const summary = summarizeInverter(inverter, row.activation_date, inverterReadings, today);
+      const lastReading = [...inverterReadings].sort(
+        (left, right) =>
+          right.reading_date.localeCompare(left.reading_date) || right.id - left.id
+      )[0];
+      return {
+        ...row,
+        last_stage: lastReading?.stage ?? null,
+        last_reading_date: lastReading?.reading_date ?? null,
+        last_actual_kwh: lastReading?.actual_kwh ?? null,
+        last_expected_kwh: lastReading?.expected_kwh ?? null,
+        situation: summary.overall_status
+      };
     })
     .filter((row) => !filters.status || filters.status === 'ALL' || row.status === filters.status)
     .filter((row) => !filters.situation || filters.situation === 'ALL' || row.situation === filters.situation)
@@ -125,10 +135,11 @@ export function findFollowupById(id: number) {
   `).get(id) as any;
   if (!followup) return undefined;
 
-  const readings = db.prepare(`
-    SELECT id, reading_date, stage, expected_kwh, actual_kwh, observations
-    FROM readings WHERE inverter_id = ? ORDER BY reading_date DESC, id DESC
-  `).all(followup.inverter_id);
+  const readings = findReadings({ inverterId: followup.inverter_id });
+  readings.sort(
+    (left, right) =>
+      right.reading_date.localeCompare(left.reading_date) || right.id - left.id
+  );
   const actions = db.prepare(`
     SELECT id, followup_id, action_date, action_type, description, result, created_at
     FROM followup_actions WHERE followup_id = ? ORDER BY action_date DESC, id DESC

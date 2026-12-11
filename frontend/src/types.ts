@@ -45,17 +45,23 @@ export type MilestoneStatus =
 
 export type ReadingCycleStatus = 'open' | 'completed';
 export type ReadingCycleType = 'initial' | 'followup';
+export type ReadingScheduleType = 'daily' | 'semiannual';
+export type ReadingIntervalUnit = 'day' | 'month';
 
 export interface ReadingCycle {
   id: number;
   inverter_id: number;
   cycle_number: number;
   cycle_type: ReadingCycleType;
+  schedule_type: ReadingScheduleType;
+  interval_value: number;
+  interval_unit: ReadingIntervalUnit;
+  reading_count: number;
   started_at: string;
   completed_at: string | null;
   status: ReadingCycleStatus;
   source_followup_id: number | null;
-  recorded_days: number;
+  recorded_readings: number;
 }
 
 export interface Reading {
@@ -77,7 +83,8 @@ export interface Reading {
   status: ReadingStatus;
   observations: string;
   cycle_id: number | null;
-  cycle_day: number | null;
+  cycle_step: number;
+  schedule_type: ReadingScheduleType;
   cycle_number: number | null;
 }
 
@@ -94,6 +101,8 @@ export interface ReadingScheduleItem {
   stage: Stage;
   cycle_id: number | null;
   cycle_number: number | null;
+  cycle_step: number;
+  schedule_type: ReadingScheduleType;
   generation_date: string | null;
   due_date: string;
   status: 'overdue' | 'today' | 'tomorrow' | 'upcoming';
