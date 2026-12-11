@@ -20,6 +20,8 @@ function source(
     model: 'Modelo',
     serial_number: 'SN-1',
     recorded_stage: null,
+    cycle_id: 1,
+    cycle_number: 1,
     ...overrides
   };
 }

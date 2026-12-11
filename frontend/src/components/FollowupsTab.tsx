@@ -112,6 +112,31 @@ export const FollowupsTab: React.FC = () => {
     }
   }
 
+  async function startNextCycle() {
+    if (!detail) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/reading-cycles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inverter_id: detail.inverter_id,
+          started_at: new Date().toISOString().slice(0, 10),
+          cycle_type: 'followup',
+          source_followup_id: detail.id
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Erro ao iniciar próximo ciclo');
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao iniciar próximo ciclo');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function changeStatus(status: 'open' | 'monitoring' | 'resolved') {
     if (!detail) return;
     setSaving(true);
@@ -244,11 +269,14 @@ export const FollowupsTab: React.FC = () => {
               <div className="mt-5 border-t border-slate-200 pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h4 className="text-sm font-semibold text-slate-800">Histórico de ações</h4>
-                  {detail.status !== 'resolved' ? (
-                    <button type="button" disabled={saving} onClick={() => changeStatus('resolved')} className="rounded border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800">Marcar resolvido</button>
-                  ) : (
-                    <button type="button" disabled={saving} onClick={() => changeStatus('open')} className="rounded border border-sky-300 px-3 py-1.5 text-xs font-semibold text-sky-800">Reabrir caso</button>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={saving} onClick={startNextCycle} className="rounded border border-sky-300 px-3 py-1.5 text-xs font-semibold text-sky-800">Iniciar próximo ciclo</button>
+                    {detail.status !== 'resolved' ? (
+                      <button type="button" disabled={saving} onClick={() => changeStatus('resolved')} className="rounded border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800">Marcar resolvido</button>
+                    ) : (
+                      <button type="button" disabled={saving} onClick={() => changeStatus('open')} className="rounded border border-sky-300 px-3 py-1.5 text-xs font-semibold text-sky-800">Reabrir caso</button>
+                    )}
+                  </div>
                 </div>
                 <div className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
                   {detail.actions.length ? detail.actions.map((action) => (

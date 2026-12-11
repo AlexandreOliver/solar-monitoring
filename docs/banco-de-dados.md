@@ -2,7 +2,7 @@
 
 ## 1. Visão geral
 
-O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `3`).
+O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `4`).
 
 ## 2. Relacionamentos
 
@@ -100,6 +100,23 @@ Um índice único parcial permite somente um caso ativo por inversor. O caso é 
 | `created_at` | `TEXT` | Data/hora do registro. |
 
 Uma ação com resultado `resolved` encerra o caso. `monitoring` e `not_resolved` mantêm o caso em acompanhamento.
+
+### `reading_cycles`
+
+| Coluna | Tipo | Regras e finalidade |
+| --- | --- | --- |
+| `id` | `INTEGER` | Chave primária. |
+| `inverter_id` | `INTEGER` | FK do inversor, com exclusão em cascata. |
+| `cycle_number` | `INTEGER` | Número sequencial do ciclo por inversor. |
+| `cycle_type` | `TEXT` | `initial` para Ciclo 1 ou `followup` para ciclos adicionais. |
+| `started_at` | `TEXT` | Data inicial do ciclo. |
+| `completed_at` | `TEXT` | Data opcional de conclusão. |
+| `status` | `TEXT` | `open` ou `completed`. |
+| `source_followup_id` | `INTEGER` | Acompanhamento que originou um ciclo adicional, quando houver. |
+
+Somente um ciclo aberto é permitido por inversor. Cada ciclo pode conter até sete leituras diárias. A coluna `cycle_day` em `readings` identifica Dias 1–7 dentro do ciclo, e o índice único impede dois registros no mesmo ciclo/dia.
+
+Leituras de `6 Meses` e `1 Ano` não recebem ciclo. A migration da versão 4 cria Ciclo 1 para inversores ativos, associa leituras existentes Dia 1–Dia 7 e preserva geração, snapshots e observações.
 
 ## 4. Campos calculados
 

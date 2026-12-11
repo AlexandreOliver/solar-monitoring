@@ -91,7 +91,9 @@ export const ReadingScheduleTab: React.FC<Props> = ({ items }) => (
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {item.generation_date ? formatDate(item.generation_date) : '—'}
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{item.stage}</td>
+                      <td className="px-4 py-3 text-slate-700">
+                        {item.cycle_number ? `Ciclo ${item.cycle_number} · ${item.stage}` : item.stage}
+                      </td>
                       <td className="px-4 py-3 text-slate-700">
                         <div>{item.client_name}</div>
                         <div className="text-xs text-slate-500">{item.plant_name}</div>

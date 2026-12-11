@@ -72,6 +72,24 @@ export function activatePlant(id: number, activationDate: string): PlantRecord |
       SET status = 'active'
       WHERE plant_id = ? AND status = 'installed'
     `).run(id);
+
+    const activatedInverters = db.prepare(`
+      SELECT id FROM inverters
+      WHERE plant_id = ? AND status = 'active'
+    `).all(id) as Array<{ id: number }>;
+    const insertCycle = db.prepare(`
+      INSERT INTO reading_cycles (
+        inverter_id, cycle_number, cycle_type, started_at, status
+      ) VALUES (?, 1, 'initial', ?, 'open')
+    `);
+    for (const inverter of activatedInverters) {
+      const existingCycle = db.prepare(`
+        SELECT id FROM reading_cycles
+        WHERE inverter_id = ? AND cycle_number = 1
+      `).get(inverter.id);
+      if (!existingCycle) insertCycle.run(inverter.id, activationDate);
+    }
+
     return findPlantById(id);
   });
   return activate();

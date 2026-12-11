@@ -25,11 +25,15 @@ export function findReadings(filters: {
       r.stage,
       r.expected_kwh,
       r.actual_kwh,
-      r.observations
+      r.observations,
+      r.cycle_id,
+      r.cycle_day,
+      rc.cycle_number
     FROM readings r
     JOIN inverters i ON i.id = r.inverter_id
     JOIN plants p ON p.id = i.plant_id
     JOIN clients c ON c.id = p.client_id
+    LEFT JOIN reading_cycles rc ON rc.id = r.cycle_id
     WHERE 1=1
   `;
   const params: Array<string | number> = [];
@@ -66,11 +70,16 @@ export function findReadingScheduleSources(): ReadingScheduleSource[] {
       i.manufacturer,
       i.model,
       i.serial_number,
-      r.stage AS recorded_stage
+      r.stage AS recorded_stage,
+      rc.id AS cycle_id,
+      rc.cycle_number
     FROM inverters i
     JOIN plants p ON p.id = i.plant_id
     JOIN clients c ON c.id = p.client_id
-    LEFT JOIN readings r ON r.inverter_id = i.id
+    LEFT JOIN reading_cycles rc
+      ON rc.inverter_id = i.id AND rc.cycle_type = 'initial'
+    LEFT JOIN readings r
+      ON r.inverter_id = i.id AND r.cycle_id = rc.id
     WHERE i.status = 'active' AND p.activation_date IS NOT NULL
     ORDER BY i.id, r.stage
   `).all() as ReadingScheduleSource[];
@@ -96,11 +105,15 @@ export function findReadingById(id: number): (ReadingRecord & {
       r.stage,
       r.expected_kwh,
       r.actual_kwh,
-      r.observations
+      r.observations,
+      r.cycle_id,
+      r.cycle_day,
+      rc.cycle_number
     FROM readings r
     JOIN inverters i ON i.id = r.inverter_id
     JOIN plants p ON p.id = i.plant_id
     JOIN clients c ON c.id = p.client_id
+    LEFT JOIN reading_cycles rc ON rc.id = r.cycle_id
     WHERE r.id = ?
   `).get(id) as (ReadingRecord & { activation_date: string | null }) | undefined;
 }
@@ -112,18 +125,23 @@ export function insertReading(input: {
   expected_kwh: number;
   actual_kwh: number;
   observations: string;
+  cycle_id?: number;
+  cycle_day?: number;
 }): number {
   const result = db.prepare(`
     INSERT INTO readings (
-      inverter_id, reading_date, stage, expected_kwh, actual_kwh, observations
-    ) VALUES (?, ?, ?, ?, ?, ?)
+      inverter_id, reading_date, stage, expected_kwh, actual_kwh, observations,
+      cycle_id, cycle_day
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     input.inverter_id,
     input.reading_date,
     input.stage,
     input.expected_kwh,
     input.actual_kwh,
-    input.observations
+    input.observations,
+    input.cycle_id ?? null,
+    input.cycle_day ?? null
   );
   return Number(result.lastInsertRowid);
 }
@@ -135,10 +153,13 @@ export function updateReading(input: {
   expected_kwh: number;
   actual_kwh: number;
   observations: string;
+  cycle_id?: number;
+  cycle_day?: number;
 }): number {
   return db.prepare(`
     UPDATE readings
-    SET reading_date = ?, stage = ?, expected_kwh = ?, actual_kwh = ?, observations = ?
+    SET reading_date = ?, stage = ?, expected_kwh = ?, actual_kwh = ?, observations = ?,
+      cycle_id = ?, cycle_day = ?
     WHERE id = ?
   `).run(
     input.reading_date,
@@ -146,6 +167,8 @@ export function updateReading(input: {
     input.expected_kwh,
     input.actual_kwh,
     input.observations,
+    input.cycle_id ?? null,
+    input.cycle_day ?? null,
     input.id
   ).changes;
 }

@@ -59,6 +59,8 @@ export default function App() {
     stage: Stage;
     actual_kwh: number;
     observations: string;
+    cycle_id?: number;
+    cycle_day?: number;
   }) {
     const res = await fetch('/api/readings', {
       method: 'POST',

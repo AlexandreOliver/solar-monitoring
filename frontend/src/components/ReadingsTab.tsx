@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Trash2, Filter, X } from 'lucide-react';
-import { ClientSummary, Reading, STAGES, Stage } from '../types';
+import { ClientSummary, Reading, ReadingCycle, STAGES, Stage } from '../types';
 
 function dateOffsetFromToday(days: number): string {
   const date = new Date();
@@ -25,6 +25,8 @@ interface Props {
     stage: Stage;
     actual_kwh: number;
     observations: string;
+    cycle_id?: number;
+    cycle_day?: number;
   }) => Promise<void>;
   onUpdateReading: (id: number, payload: {
     reading_date: string;
@@ -68,6 +70,9 @@ export const ReadingsTab: React.FC<Props> = ({
   const [observations, setObservations] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [cycles, setCycles] = useState<ReadingCycle[]>([]);
+  const [selectedCycleId, setSelectedCycleId] = useState('');
+  const [startingCycle, setStartingCycle] = useState(false);
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [editingReadingId, setEditingReadingId] = useState<number | null>(null);
@@ -82,6 +87,28 @@ export const ReadingsTab: React.FC<Props> = ({
     }
   }, [activeInverters, inverterId]);
 
+  useEffect(() => {
+    if (!inverterId) {
+      setCycles([]);
+      setSelectedCycleId('');
+      return;
+    }
+
+    fetch(`/api/reading-cycles?inverterId=${encodeURIComponent(inverterId)}&status=open`)
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Erro ao buscar ciclos');
+        setCycles(data);
+        setSelectedCycleId((current) =>
+          data.some((cycle: ReadingCycle) => String(cycle.id) === current)
+            ? current
+            : data[0]
+              ? String(data[0].id)
+              : ''
+        );
+      })
+      .catch((error) => setErrorMsg(error instanceof Error ? error.message : 'Erro ao buscar ciclos'));
+  }, [inverterId]);
   const selectedInverter = activeInverters.find((inverter) => String(inverter.id) === inverterId);
   const minimumReadingDate = selectedInverter?.activation_date
     ? dateAfter(selectedInverter.activation_date)
@@ -130,6 +157,31 @@ export const ReadingsTab: React.FC<Props> = ({
     setStage(nextStage);
   }
 
+  async function handleStartCycle() {
+    if (!inverterId) return;
+    setStartingCycle(true);
+    setErrorMsg(null);
+    try {
+      const response = await fetch('/api/reading-cycles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inverter_id: Number(inverterId),
+          started_at: today,
+          cycle_type: 'followup'
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Erro ao iniciar ciclo');
+      setSelectedCycleId(String(data.id));
+      setCycles((current) => [...current, data]);
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Erro ao iniciar ciclo');
+    } finally {
+      setStartingCycle(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
@@ -145,6 +197,10 @@ export const ReadingsTab: React.FC<Props> = ({
       setErrorMsg('Ainda não há um dia completo após a ativação para registrar.');
       return;
     }
+    if (isDailyStage && !selectedCycleId) {
+      setErrorMsg('Inicie ou selecione um ciclo de leitura antes de registrar.');
+      return;
+    }
     setSubmitting(true);
     try {
       await onCreateReading({
@@ -152,7 +208,10 @@ export const ReadingsTab: React.FC<Props> = ({
         reading_date: readingDate,
         stage,
         actual_kwh: Number(actualKwh),
-        observations
+        observations,
+        ...(isDailyStage && selectedCycleId
+          ? { cycle_id: Number(selectedCycleId), cycle_day: Number(stage.replace('Dia ', '')) }
+          : {})
       });
       setActualKwh('');
       setObservations('');
@@ -262,6 +321,34 @@ export const ReadingsTab: React.FC<Props> = ({
               ))}
             </select>
           </div>
+
+          {isDailyStage && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Ciclo de leitura</label>
+              <div className="flex gap-2">
+                <select
+                  value={selectedCycleId}
+                  onChange={(event) => setSelectedCycleId(event.target.value)}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="" disabled>Selecione um ciclo...</option>
+                  {cycles.map((cycle) => (
+                    <option key={cycle.id} value={cycle.id}>
+                      Ciclo {cycle.cycle_number} · {cycle.recorded_days}/7 dias
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={startingCycle || !inverterId}
+                  onClick={handleStartCycle}
+                  className="rounded-lg border border-sky-300 px-2.5 text-xs font-semibold text-sky-800 disabled:opacity-50"
+                >
+                  Novo ciclo
+                </button>
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -416,7 +503,9 @@ export const ReadingsTab: React.FC<Props> = ({
                   </td>
                   <td className="px-3 py-3 text-center">
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 text-xs font-semibold">
-                      {reading.stage}
+                      {reading.cycle_number && reading.cycle_day
+                        ? `Ciclo ${reading.cycle_number} · Dia ${reading.cycle_day}`
+                        : reading.stage}
                     </span>
                   </td>
                   <td className="px-3 py-3 text-right text-slate-700">{reading.expected_kwh.toFixed(1)} kWh</td>

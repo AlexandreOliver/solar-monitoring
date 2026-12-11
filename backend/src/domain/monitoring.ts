@@ -74,6 +74,9 @@ export interface ReadingRecord {
   expected_kwh: number;
   actual_kwh: number;
   observations: string;
+  cycle_id: number | null;
+  cycle_day: number | null;
+  cycle_number: number | null;
 }
 
 export interface ClientReadingRecord {
@@ -228,6 +231,8 @@ export interface ReadingScheduleSource {
   model: string;
   serial_number: string | null;
   recorded_stage: string | null;
+  cycle_id: number | null;
+  cycle_number: number | null;
 }
 
 export interface ScheduledReading {
@@ -241,6 +246,8 @@ export interface ScheduledReading {
   model: string;
   serial_number: string | null;
   stage: string;
+  cycle_id: number | null;
+  cycle_number: number | null;
   generation_date: string | null;
   due_date: string;
   status: ReadingScheduleStatus;
@@ -313,6 +320,8 @@ export function buildReadingSchedule(
           model: source.model,
           serial_number: source.serial_number,
           stage,
+          cycle_id: source.cycle_id,
+          cycle_number: source.cycle_number,
           generation_date: generationDate,
           due_date: actionDate,
           status: scheduleStatus(actionDate, today)

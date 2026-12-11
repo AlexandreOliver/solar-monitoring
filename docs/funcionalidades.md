@@ -43,7 +43,17 @@ Cada acompanhamento permite consultar cliente, planta, inversor, SN, leituras re
 - Reparo ou substituição
 - Outra
 
-Os resultados possíveis são `Resolvido`, `Em acompanhamento` e `Não resolvido`. `Resolvido` encerra o caso; os outros mantêm o acompanhamento ativo. Um caso resolvido pode ser reaberto explicitamente.
+Os resultados possíveis são `Resolvido`, `Em acompanhamento` e `Não resolvido`. `Resolvido` encerra o caso; os outros mantêm o acompanhamento ativo. Um caso resolvido pode ser reaberto explicitamente. Pela aba Acompanhamentos, a equipe também pode iniciar o próximo ciclo de leitura do inversor.
+
+### 3.3 Ciclos de leitura
+
+Ao ativar uma planta, cada inversor instalado promovido a ativo recebe automaticamente o **Ciclo 1**. Esse ciclo contém as etapas **Ciclo 1 · Dia 1** até **Ciclo 1 · Dia 7**.
+
+Leituras atrasadas podem ser registradas para qualquer data histórica posterior à ativação e anterior a hoje. Dias sem leitura não são presumidos como realizados. O Ciclo 1 é concluído automaticamente após os sete dias serem registrados ou pode ser concluído pela equipe.
+
+A equipe pode iniciar Ciclo 2, Ciclo 3 e ciclos posteriores pelas abas Leituras ou Acompanhamentos. Cada inversor admite apenas um ciclo aberto por vez. Ciclos adicionais podem ser encerrados antes de sete leituras.
+
+As etapas diárias pertencem ao ciclo selecionado. Duas leituras no mesmo ciclo/dia não são permitidas. Marcos de `6 Meses` e `1 Ano` permanecem independentes dos ciclos.
 
 ### 3.2 Leituras
 
@@ -166,6 +176,10 @@ Prefixo: `/api`. Respostas em JSON.
 | `GET /api/followups/:id` | Consultar acompanhamento, leituras recentes e histórico de ações. |
 | `POST /api/followups/:id/actions` | Registrar uma ação com data, tipo, descrição e resultado. |
 | `PATCH /api/followups/:id/status` | Resolver, reabrir ou colocar um caso em acompanhamento. |
+| `GET /api/reading-cycles?inverterId=&status=` | Listar ciclos por inversor e estado. |
+| `POST /api/reading-cycles` | Iniciar Ciclo 1 ou adicional para inversor ativo. |
+| `PATCH /api/reading-cycles/:id/complete` | Concluir um ciclo aberto. |
+| `POST /api/readings` | Para Dias 1–7, aceita opcionalmente `cycle_id` e `cycle_day`; sem ciclo, usa o ciclo aberto compatível do inversor. |
 
 `GET /api/readings` aceita `clientId`, `stage` e `status`; `ALL` desativa o filtro correspondente. Erros de validação retornam `400`, entidades ausentes `404`, conflitos de unicidade/estado `409` e falhas inesperadas `500`.
 

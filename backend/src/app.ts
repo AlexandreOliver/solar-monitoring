@@ -8,6 +8,7 @@ import invertersRouter from './routes/inverters.routes';
 import diagramImportRouter from './routes/diagram-import.routes';
 import onboardingRouter from './routes/onboarding.routes';
 import followupsRouter from './routes/followups.routes';
+import readingCyclesRouter from './routes/reading-cycles.routes';
 
 const app = express();
 
@@ -21,5 +22,6 @@ app.use('/api/diagram-import', diagramImportRouter);
 app.use('/api/plant-onboardings', onboardingRouter);
 app.use('/api/readings', readingsRouter);
 app.use('/api/followups', followupsRouter);
+app.use('/api/reading-cycles', readingCyclesRouter);
 
 export default app;

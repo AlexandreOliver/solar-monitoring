@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { migrateReadingScheduleV2 } from './migrations/reading-schedule-v2';
 import { migrateInverterFollowupsV3 } from './migrations/inverter-followups-v3';
+import { migrateReadingCyclesV4 } from './migrations/reading-cycles-v4';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
@@ -219,14 +220,24 @@ const seed = db.transaction(() => {
 
 export function initDatabase(): void {
   const version = Number(db.pragma('user_version', { simple: true }));
-  if (version === 3) return;
-  if (version > 3) {
+  if (version === 4) return;
+  if (version > 4) {
     throw new Error(`Versão de banco ${version} não suportada por esta versão da aplicação.`);
+  }
+  if (version === 3) {
+    const migrate = db.transaction(() => {
+      migrateReadingCyclesV4(db);
+      db.pragma('user_version = 4');
+    });
+    migrate();
+    return;
   }
   if (version === 2) {
     const migrate = db.transaction(() => {
       migrateInverterFollowupsV3(db);
       db.pragma('user_version = 3');
+      migrateReadingCyclesV4(db);
+      db.pragma('user_version = 4');
     });
     migrate();
     return;
@@ -237,6 +248,8 @@ export function initDatabase(): void {
       db.pragma('user_version = 2');
       migrateInverterFollowupsV3(db);
       db.pragma('user_version = 3');
+      migrateReadingCyclesV4(db);
+      db.pragma('user_version = 4');
     });
     migrate();
     return;
@@ -283,6 +296,8 @@ export function initDatabase(): void {
     db.exec(schema);
     seed();
     db.pragma('user_version = 3');
+    migrateReadingCyclesV4(db);
+    db.pragma('user_version = 4');
   });
   initialize();
 }
