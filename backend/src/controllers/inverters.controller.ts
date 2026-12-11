@@ -8,6 +8,7 @@ import {
   updateInverterDetails,
   updateInverterStatus
 } from '../infra/repositories/inverters.repository';
+import { syncAllInverterFollowups } from '../infra/repositories/followups.repository';
 
 const validStatuses: InverterStatus[] = ['planned', 'installed', 'active', 'decommissioned'];
 
@@ -108,6 +109,7 @@ export function changeInverterStatus(req: Request, res: Response) {
       status: targetStatus,
       serial_number: serialNumber
     });
+    syncAllInverterFollowups();
     return res.json(updated);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Erro ao atualizar inversor.';

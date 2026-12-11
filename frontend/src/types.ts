@@ -127,6 +127,59 @@ export interface ClientSummary {
   plants: PlantSummary[];
 }
 
+export type FollowupStatus = 'open' | 'monitoring' | 'resolved';
+export type FollowupActionType = 'cleaning' | 'inspection' | 'diagnosis' | 'customer_contact' | 'configuration' | 'repair' | 'other';
+export type FollowupActionResult = 'resolved' | 'monitoring' | 'not_resolved';
+
+export interface FollowupAction {
+  id: number;
+  followup_id: number;
+  action_date: string;
+  action_type: FollowupActionType;
+  description: string;
+  result: FollowupActionResult;
+  created_at: string;
+}
+
+export interface FollowupSummary {
+  id: number;
+  inverter_id: number;
+  status: FollowupStatus;
+  opened_at: string;
+  resolved_at: string | null;
+  final_observation: string;
+  updated_at: string;
+  client_id: number;
+  client_name: string;
+  plant_id: number;
+  plant_name: string;
+  manufacturer: string;
+  inverter_model: string;
+  serial_number: string | null;
+  dc_capacity_kwp: number;
+  inverter_status: InverterStatus;
+  activation_date: string | null;
+  action_count: number;
+  last_action_date: string | null;
+  last_stage: string | null;
+  last_reading_date: string | null;
+  last_actual_kwh: number | null;
+  last_expected_kwh: number | null;
+  situation: OverallStatus;
+}
+
+export interface FollowupDetail extends FollowupSummary {
+  readings: Array<{
+    id: number;
+    reading_date: string;
+    stage: Stage;
+    expected_kwh: number;
+    actual_kwh: number;
+    observations: string;
+  }>;
+  actions: FollowupAction[];
+}
+
 export interface DiagramImportPreview {
   client_name: string | null;
   inverters: Array<{

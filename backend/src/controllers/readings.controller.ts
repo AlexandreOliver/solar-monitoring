@@ -20,6 +20,7 @@ import {
   findActiveInverterForReading,
   findInverterById
 } from '../infra/repositories/inverters.repository';
+import { syncAllInverterFollowups } from '../infra/repositories/followups.repository';
 
 function readingDateError(issue: ReturnType<typeof getReadingDateIssue>): string | null {
   if (issue === 'activation_date') {
@@ -120,6 +121,7 @@ export function createReading(req: Request, res: Response) {
       observations: normalizedObservations
     });
     const efficiency = actualKwh / expectedKwh;
+    syncAllInverterFollowups();
 
     return res.status(201).json({
       id,
@@ -203,6 +205,7 @@ export function editReading(req: Request, res: Response) {
       observations: observations.trim()
     });
     const efficiency = actualKwh / expectedKwh;
+    syncAllInverterFollowups();
     return res.json({
       ...existing,
       reading_date,
@@ -229,7 +232,10 @@ export function deleteReading(req: Request, res: Response) {
     return res.status(400).json({ error: 'ID inválido.' });
   }
 
+  const existing = findReadingById(id);
+  if (!existing) return res.status(404).json({ error: 'Leitura não encontrada.' });
   const changes = deleteReadingById(id);
   if (changes === 0) return res.status(404).json({ error: 'Leitura não encontrada.' });
+  syncAllInverterFollowups();
   return res.json({ deleted: true });
 }

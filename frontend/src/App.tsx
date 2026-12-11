@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { BarChart3, ClipboardList, CalendarCheck, CalendarDays, SunMedium } from 'lucide-react';
+import { BarChart3, ClipboardList, CalendarCheck, CalendarDays, SunMedium, Wrench } from 'lucide-react';
 import {
   ClientSummary,
   DiagramImportPreview,
@@ -14,8 +14,9 @@ import { DashboardTab } from './components/DashboardTab';
 import { ReadingsTab } from './components/ReadingsTab';
 import { ReadingScheduleTab } from './components/ReadingScheduleTab';
 import { SchedulesTab } from './components/SchedulesTab';
+import { FollowupsTab } from './components/FollowupsTab';
 
-type TabKey = 'dashboard' | 'readings' | 'reading-schedule' | 'schedules';
+type TabKey = 'dashboard' | 'readings' | 'reading-schedule' | 'followups' | 'schedules';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
@@ -257,6 +258,19 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setActiveTab('followups')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                activeTab === 'followups'
+                  ? 'bg-sky-700 text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Wrench className="w-4 h-4" />
+              Acompanhamentos
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab('schedules')}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 activeTab === 'schedules'
@@ -294,6 +308,8 @@ export default function App() {
           />
         ) : activeTab === 'reading-schedule' ? (
           <ReadingScheduleTab items={readingSchedule} />
+        ) : activeTab === 'followups' ? (
+          <FollowupsTab />
         ) : (
           <SchedulesTab
             clients={clients}

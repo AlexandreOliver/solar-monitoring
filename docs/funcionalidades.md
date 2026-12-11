@@ -29,6 +29,22 @@ O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. 
 - Selecionar um inversor na tabela expandida abre a aba **Leituras**, filtrada para o cliente correspondente.
 - Métricas sem dados são exibidas como `—`. Equipamentos diferentes não têm suas eficiências combinadas numa média de kWh.
 
+### 3.2 Acompanhamentos
+
+A nova aba **Acompanhamentos** lista inversores cuja situação técnica seja `Atenção` ou `Alerta Crítico`. O caso é criado automaticamente, sem duplicar registros ativos para o mesmo inversor. Uma melhoria isolada em uma nova leitura não encerra o caso.
+
+Cada acompanhamento permite consultar cliente, planta, inversor, SN, leituras recentes e histórico de ações. A equipe pode registrar data, tipo, descrição e resultado da ação:
+
+- Limpeza
+- Inspeção técnica
+- Diagnóstico
+- Contato com cliente
+- Ajuste de configuração
+- Reparo ou substituição
+- Outra
+
+Os resultados possíveis são `Resolvido`, `Em acompanhamento` e `Não resolvido`. `Resolvido` encerra o caso; os outros mantêm o acompanhamento ativo. Um caso resolvido pode ser reaberto explicitamente.
+
 ### 3.2 Leituras
 
 O formulário lista apenas inversores `active`. Para registrar, informa inversor, data, etapa, geração real (kWh) e observação opcional. A geração esperada usa a potência DC individual do inversor e é calculada novamente pelo backend; o valor exibido no formulário é apenas uma prévia. A data precisa ser posterior à ativação: o dia da vistoria não aceita leitura, mesmo que o inversor tenha sido ligado durante parte daquele dia.
@@ -146,6 +162,10 @@ Prefixo: `/api`. Respostas em JSON.
 | `POST /api/readings` | Criar leitura com `inverter_id`, data, etapa, geração real e observações; Dias 1–7 exigem data anterior a hoje, enquanto 6 Meses/1 Ano mantêm a regra atual. |
 | `PUT /api/readings/:id` | Editar data, etapa, geração real e observações; aceita somente datas anteriores a hoje e respeita ativação, unicidade de etapa e snapshot esperado. |
 | `DELETE /api/readings/:id` | Excluir leitura. |
+| `GET /api/followups?q=&status=&situation=` | Listar acompanhamentos por texto, estado e situação técnica. |
+| `GET /api/followups/:id` | Consultar acompanhamento, leituras recentes e histórico de ações. |
+| `POST /api/followups/:id/actions` | Registrar uma ação com data, tipo, descrição e resultado. |
+| `PATCH /api/followups/:id/status` | Resolver, reabrir ou colocar um caso em acompanhamento. |
 
 `GET /api/readings` aceita `clientId`, `stage` e `status`; `ALL` desativa o filtro correspondente. Erros de validação retornam `400`, entidades ausentes `404`, conflitos de unicidade/estado `409` e falhas inesperadas `500`.
 

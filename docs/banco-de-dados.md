@@ -2,7 +2,7 @@
 
 ## 1. Visão geral
 
-O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `2`).
+O backend usa SQLite via `better-sqlite3`. Por padrão, o arquivo é `backend/solar_monitoring.db`; `SOLAR_MONITORING_DB_PATH` pode apontar para outro arquivo. Conexão, schema, versionamento e seed ficam em [database.ts](../backend/src/infra/database.ts). O schema é versionado com `PRAGMA user_version` (versão atual: `3`).
 
 ## 2. Relacionamentos
 
@@ -73,6 +73,33 @@ Um índice único parcial `unique_inverter_manufacturer_serial` aplica unicidade
 `UNIQUE(inverter_id, stage)` permite no máximo uma leitura por equipamento e etapa. Somente inversores ativos podem receber leituras; essa condição, bem como a comparação com a data de ativação, é verificada pela API.
 
 Leituras diárias novas (Dias 1–7) devem representar um dia completo já encerrado. Qualquer data anterior a hoje pode ser usada para recuperar uma etapa atrasada. A criação dos marcos `6 Meses` e `1 Ano` não tem o limite de data passada; ao editar, todos os tipos de leitura devem ter data anterior a hoje.
+
+### `inverter_followups`
+
+| Coluna | Tipo | Regras e finalidade |
+| --- | --- | --- |
+| `id` | `INTEGER` | Chave primária. |
+| `inverter_id` | `INTEGER` | FK do inversor, com exclusão em cascata. |
+| `status` | `TEXT` | `open`, `monitoring` ou `resolved`. |
+| `opened_at` | `TEXT` | Data/hora de abertura ou reabertura. |
+| `resolved_at` | `TEXT` | Data de resolução, quando houver. |
+| `final_observation` | `TEXT` | Observação final opcional ao resolver. |
+
+Um índice único parcial permite somente um caso ativo por inversor. O caso é criado automaticamente quando a situação calculada é `Acompanhar` ou `Verificar Usina`; melhora futura de leitura não encerra automaticamente o caso.
+
+### `followup_actions`
+
+| Coluna | Tipo | Regras e finalidade |
+| --- | --- | --- |
+| `id` | `INTEGER` | Chave primária. |
+| `followup_id` | `INTEGER` | FK do acompanhamento, com exclusão em cascata. |
+| `action_date` | `TEXT` | Data da ação realizada. |
+| `action_type` | `TEXT` | Limpeza, inspeção, diagnóstico, contato, ajuste, reparo ou outra ação. |
+| `description` | `TEXT` | Descrição obrigatória da ação. |
+| `result` | `TEXT` | `resolved`, `monitoring` ou `not_resolved`. |
+| `created_at` | `TEXT` | Data/hora do registro. |
+
+Uma ação com resultado `resolved` encerra o caso. `monitoring` e `not_resolved` mantêm o caso em acompanhamento.
 
 ## 4. Campos calculados
 

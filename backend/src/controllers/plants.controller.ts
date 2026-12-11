@@ -8,6 +8,7 @@ import {
   insertPlant,
   updatePlant as updatePlantRecord
 } from '../infra/repositories/plants.repository';
+import { syncAllInverterFollowups } from '../infra/repositories/followups.repository';
 
 export function listPlants(_req: Request, res: Response) {
   try {
@@ -112,6 +113,7 @@ export function activatePlant(req: Request, res: Response) {
       return res.status(400).json({ error: 'A ativação não pode ser anterior à data da venda.' });
     }
     const activated = activatePlantRecord(id, activation_date);
+    syncAllInverterFollowups();
     return res.json(activated);
   } catch (err) {
     console.error(err);
