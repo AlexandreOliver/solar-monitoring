@@ -88,6 +88,10 @@ export interface ClientReadingRecord {
   stage: string;
   expected_kwh: number;
   actual_kwh: number;
+  cycle_number: number;
+  cycle_step: number;
+  schedule_type: ReadingScheduleType;
+  latest_daily_cycle_number: number | null;
 }
 
 export interface InverterSummary extends InverterRecord {
@@ -486,6 +490,19 @@ export function summarizeInverter(
   const efficiency = (reading: ClientReadingRecord) =>
     reading.expected_kwh > 0 ? reading.actual_kwh / reading.expected_kwh : null;
   const dayEfficiencies = dayReadings.map(efficiency).filter((value): value is number => value !== null);
+  const latestDailyCycleNumber = readings.find(
+    (reading) => reading.latest_daily_cycle_number !== null
+  )?.latest_daily_cycle_number;
+  const latestCycleDayEfficiencies = readings
+    .filter(
+      (reading) =>
+        reading.schedule_type === 'daily' &&
+        latestDailyCycleNumber !== null &&
+        latestDailyCycleNumber !== undefined &&
+        reading.cycle_number === latestDailyCycleNumber
+    )
+    .map(efficiency)
+    .filter((value): value is number => value !== null);
   const avgDays = dayEfficiencies.length
     ? dayEfficiencies.reduce((total, value) => total + value, 0) / dayEfficiencies.length
     : null;
@@ -496,11 +513,11 @@ export function summarizeInverter(
   const date6Months = activation ? addMonths(activation, 6) : null;
   const date1Year = activation ? addMonths(activation, 12) : null;
   const hasCritical =
-    dayEfficiencies.some((value) => value < 0.7) ||
+    latestCycleDayEfficiencies.filter((value) => value < 0.5).length >= 3 ||
     (eff6Months !== null && eff6Months < 0.7) ||
     (eff1Year !== null && eff1Year < 0.7);
   const hasWarning =
-    dayEfficiencies.some((value) => value >= 0.7 && value < 0.85) ||
+    latestCycleDayEfficiencies.filter((value) => value < 0.85).length >= 3 ||
     (eff6Months !== null && eff6Months >= 0.7 && eff6Months < 0.85) ||
     (eff1Year !== null && eff1Year >= 0.7 && eff1Year < 0.85);
 

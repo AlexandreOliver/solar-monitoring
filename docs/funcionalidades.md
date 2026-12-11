@@ -31,7 +31,7 @@ O ciclo acompanhado é composto por **Dia 1 a Dia 7**, **6 Meses** e **1 Ano**. 
 
 ### 3.2 Acompanhamentos
 
-A nova aba **Acompanhamentos** lista inversores cuja situação técnica seja `Atenção` ou `Alerta Crítico`. O caso é criado automaticamente, sem duplicar registros ativos para o mesmo inversor. Uma melhoria isolada em uma nova leitura não encerra o caso.
+A nova aba **Acompanhamentos** lista inversores cuja situação técnica agregada seja `Atenção` ou `Alerta Crítico`. A abertura automática usa a mesma regra do status agregado: três ou mais leituras abaixo de 85% no ciclo diário mais recente geram Atenção; três ou mais abaixo de 50% geram Crítico. Uma leitura isolada não abre acompanhamento diário. Leituras semestrais continuam seguindo seus limites atuais. O sistema não duplica registros ativos para o mesmo inversor. Uma melhoria isolada em uma nova leitura não encerra o caso.
 
 Cada acompanhamento permite consultar cliente, planta, inversor, SN, leituras recentes e histórico de ações. A equipe pode registrar data, tipo, descrição e resultado da ação:
 
@@ -120,7 +120,7 @@ eficiência = geração real / geração esperada
 | `>= 0.70` e `< 0.85` | `Atenção` |
 | `< 0.70` | `Alerta Crítico` |
 
-Uma leitura crítica prevalece sobre as outras leituras do mesmo inversor ao calcular a situação geral. Uma planta ou cliente agrega o estado dos equipamentos sem somar ou tirar média da geração de inversores diferentes.
+Essas faixas classificam cada leitura individual e permanecem visíveis no histórico. O status agregado do inversor considera somente o ciclo diário mais recente: três ou mais das sete leituras com eficiência abaixo de 85% geram `Acompanhar`; três ou mais abaixo de 50% geram `Verificar Usina`, que prevalece sobre Atenção. Leituras de ciclos diários diferentes não são combinadas. Os marcos semestrais continuam usando as faixas individuais atuais para o status agregado. Uma planta ou cliente agrega o status dos equipamentos sem somar ou tirar média da geração de inversores diferentes.
 
 ### 4.2 Estados dos equipamentos
 

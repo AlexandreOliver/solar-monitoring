@@ -4,6 +4,7 @@ import {
   ReadingRecord,
   ReadingScheduleSource,
   ReadingIntervalUnit,
+  ReadingScheduleType,
   readingStageForCycle
 } from '../../domain/monitoring';
 
@@ -79,12 +80,26 @@ export function findReadings(filters: {
 export function findReadingsForInverterSummaries(): ClientReadingRecord[] {
   const rows = db.prepare(`
     SELECT r.id, r.inverter_id, r.reading_date, r.expected_kwh, r.actual_kwh,
-      r.cycle_step, rc.schedule_type, rc.interval_value, rc.interval_unit
+      r.cycle_step, rc.cycle_number, rc.schedule_type, rc.interval_value, rc.interval_unit,
+      (SELECT MAX(daily_cycle.cycle_number)
+       FROM reading_cycles daily_cycle
+       WHERE daily_cycle.inverter_id = r.inverter_id
+         AND daily_cycle.schedule_type = 'daily') AS latest_daily_cycle_number
     FROM readings r
     JOIN reading_cycles rc ON rc.id = r.cycle_id
-  `).all() as Array<Pick<ReadingWithCycle,
-    'id' | 'inverter_id' | 'reading_date' | 'expected_kwh' | 'actual_kwh' |
-    'cycle_step' | 'schedule_type' | 'interval_value' | 'interval_unit'>>;
+  `).all() as Array<{
+    id: number;
+    inverter_id: number;
+    reading_date: string;
+    expected_kwh: number;
+    actual_kwh: number;
+    cycle_step: number;
+    cycle_number: number;
+    schedule_type: ReadingScheduleType;
+    interval_value: number;
+    interval_unit: ReadingIntervalUnit;
+    latest_daily_cycle_number: number | null;
+  }>;
   return rows.map((reading) => ({
     id: reading.id,
     inverter_id: reading.inverter_id,
@@ -96,7 +111,11 @@ export function findReadingsForInverterSummaries(): ClientReadingRecord[] {
       reading.cycle_step
     ),
     expected_kwh: reading.expected_kwh,
-    actual_kwh: reading.actual_kwh
+    actual_kwh: reading.actual_kwh,
+    cycle_number: reading.cycle_number,
+    cycle_step: reading.cycle_step,
+    schedule_type: reading.schedule_type,
+    latest_daily_cycle_number: reading.latest_daily_cycle_number
   }));
 }
 
