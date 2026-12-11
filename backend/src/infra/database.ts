@@ -135,6 +135,54 @@ const seed = db.transaction(() => {
   insertReading.run(farmSungrow, '2025-04-16', 'Dia 1', 91.2, 88.4, 'Usina rural em operação normal.');
   insertReading.run(farmSungrow, '2025-04-17', 'Dia 2', 91.2, 76.5, 'Perda moderada observada.');
   insertReading.run(farmGrowatt, '2025-04-16', 'Dia 1', 114, 119.4, 'Desempenho acima da estimativa.');
+
+  const additionalClients = [
+    { name: 'Marina de Souza Almeida', documentType: 'CPF', documentNumber: '16899535009', plant: 'Casa de Praia', inverter: ['Deye', 'SUN-8K-G05', 'DEMO-MS-101', 8], state: 'awaiting_inspection' },
+    { name: 'Carlos Eduardo Pereira', documentType: 'CPF', documentNumber: '11144477735', plant: 'Apartamento', inverter: ['GoodWe', 'GW4000D-NS', 'DEMO-CP-102', 4.8], state: 'awaiting_inspection' },
+    { name: 'Ana Luiza Rodrigues', documentType: 'CPF', documentNumber: '39053344705', plant: 'Chácara', inverter: ['Growatt', 'MIN 6000TL-X', 'DEMO-AR-103', 6.6], state: 'awaiting_inspection' },
+    { name: 'Rafael Augusto Costa', documentType: 'CPF', documentNumber: '12345678909', plant: 'Residência Alphaville', inverter: ['Solis', 'S6-GR1P5K', 'DEMO-RC-104', 5.4], state: 'awaiting_inspection' },
+    { name: 'Confeitaria Bela Vista', documentType: 'CNPJ', documentNumber: '19131243000197', plant: 'Loja Bela Vista', inverter: ['Sofar', 'HYD 5KTL-3PH', null, 5], state: 'awaiting_inverter' },
+    { name: 'Academia Movimento & Vida', documentType: 'CNPJ', documentNumber: '18236120000158', plant: 'Unidade Centro', inverter: ['Huawei', 'SUN2000-10KTL', null, 11], state: 'awaiting_inverter' },
+    { name: 'João Henrique Mendes', documentType: 'CPF', documentNumber: '30629058009', plant: 'Casa Nova', inverter: ['Growatt', 'MIN 3600TL-X', 'DEMO-JM-107', 4.2], state: 'future_schedule' },
+    { name: 'Fernanda Batista Lima', documentType: 'CPF', documentNumber: '09653415018', plant: 'Consultório', inverter: ['Solis', 'S6-GR1P3K', 'DEMO-FL-108', 3.8], state: 'future_schedule' },
+    { name: 'Mercado Central do Bairro', documentType: 'CNPJ', documentNumber: '60343604000160', plant: 'Mercado Central', inverter: ['Fronius', 'Symo 10.0-3-M', 'DEMO-MC-109', 12], state: 'future_schedule' },
+    { name: 'Condomínio Solar Horizonte', documentType: 'CNPJ', documentNumber: '13937088000160', plant: 'Área Comum', inverter: ['Sungrow', 'SG15RT', 'DEMO-CS-110', 16], state: 'future_schedule' },
+    { name: 'Beatriz Cristina Santos', documentType: 'CPF', documentNumber: '71492176032', plant: 'Pousada Serra', inverter: ['Deye', 'SUN-10K-G05', 'DEMO-BS-111', 10.5], state: 'future_schedule' },
+    { name: 'Transportadora Martins', documentType: 'CNPJ', documentNumber: '72555643000194', plant: 'Galpão Logístico', inverter: ['Growatt', 'MAX 50KTL3-LV', 'DEMO-TM-112', 45], state: 'future_schedule' }
+  ] as const;
+
+  additionalClients.forEach((client, index) => {
+    const clientId = Number(insertClient.run(
+      client.name,
+      client.documentType,
+      client.documentNumber
+    ).lastInsertRowid);
+
+    const status = client.state === 'future_schedule'
+      ? 'active'
+      : client.state === 'awaiting_inspection'
+        ? 'installed'
+        : 'planned';
+    const activationDate = client.state === 'future_schedule'
+      ? '2026-12-08'
+      : null;
+
+    const plantId = Number(insertPlant.run(
+      clientId,
+      client.plant,
+      '2026-11-15',
+      activationDate
+    ).lastInsertRowid);
+
+    insertInverter.run(
+      plantId,
+      client.inverter[0],
+      client.inverter[1],
+      client.inverter[2],
+      client.inverter[3],
+      status
+    );
+  });
 });
 
 export function initDatabase(): void {

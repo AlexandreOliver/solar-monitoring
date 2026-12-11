@@ -105,9 +105,9 @@ Alterar a potência do inversor não recalcula leituras anteriores. Ao editar so
 
 ## 6. Inicialização, seed e dados existentes
 
-Uma base vazia recebe dados fictícios demonstrativos com três clientes, cinco plantas e nove inversores. Os documentos e SNs do seed são fictícios e não representam clientes reais.
+Uma base vazia recebe dados fictícios demonstrativos com quinze clientes, dezessete plantas e vinte e um inversores. Os documentos e SNs do seed são fictícios e não representam clientes reais.
 
-O seed cobre os quatro estados de inversor (`planned`, `installed`, `active`, `decommissioned`), plantas ativadas e sem ativação, vários perfis de eficiência e marcos semestrais/anuais. As leituras respeitam a regra: Dia 1 ocorre no dia seguinte à ativação.
+O seed cobre os quatro estados de inversor (`planned`, `installed`, `active`, `decommissioned`), plantas ativadas e sem ativação, vários perfis de eficiência e marcos semestrais/anuais. Entre os 12 novos cenários, quatro plantas aguardam vistoria com inversores instalados, duas aguardam a instalação do inversor e seis têm inversores ativos com etapas futuras ainda sem leituras. As leituras respeitam a regra: Dia 1 ocorre no dia seguinte à ativação.
 
 Para testes locais separados, defina `SOLAR_MONITORING_DB_PATH` antes de iniciar o backend, por exemplo `SOLAR_MONITORING_DB_PATH=solar_monitoring_demo.db`. Bases existentes não são re-seedadas automaticamente.
 

@@ -50,7 +50,7 @@ O backend requer uma versão Node.js compatível com `pdf-parse` (Node `>=20.16.
 
 ### Banco fictício para testar em casa
 
-O seed demonstra clientes residenciais, comerciais e rurais, plantas ativadas e aguardando vistoria, inversores planejados/instalados/ativos/desativados e leituras de todos os perfis de eficiência.
+O seed demonstra quinze clientes, dezessete plantas e vinte e um inversores: inclui cenários residenciais, comerciais e rurais, quatro plantas aguardando vistoria, duas aguardando instalação do inversor, seis plantas ativadas com etapas futuras e leituras de todos os perfis de eficiência.
 
 A configuração fica em `backend/.env` e é carregada automaticamente pelo backend:
 
