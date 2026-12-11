@@ -94,7 +94,18 @@ const schema = `
     ON followup_actions (followup_id, action_date DESC);
 `;
 
+const addDays = (date: Date, days: number): string => {
+  const result = new Date(date);
+  result.setHours(12, 0, 0, 0);
+  result.setDate(result.getDate() + days);
+  const year = result.getFullYear();
+  const month = String(result.getMonth() + 1).padStart(2, '0');
+  const day = String(result.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 const seed = db.transaction(() => {
+  const today = new Date();
   const insertClient = db.prepare(`
     INSERT INTO clients (name, document_type, document_number) VALUES (?, ?, ?)
   `);
@@ -105,11 +116,11 @@ const seed = db.transaction(() => {
   const insertPlant = db.prepare(`
     INSERT INTO plants (client_id, name, sale_date, activation_date) VALUES (?, ?, ?, ?)
   `);
-  const residence = Number(insertPlant.run(clientResidential, 'Residência Demonstrativa', '2025-01-10', '2025-01-20').lastInsertRowid);
-  const workshop = Number(insertPlant.run(clientResidential, 'Oficina Demonstrativa', '2025-02-05', null).lastInsertRowid);
-  const acaiShop = Number(insertPlant.run(clientCommercial, 'Açaíteria Demonstrativa', '2025-02-01', '2025-03-10').lastInsertRowid);
-  const warehouse = Number(insertPlant.run(clientCommercial, 'Depósito Demonstrativo', '2025-03-20', null).lastInsertRowid);
-  const farm = Number(insertPlant.run(clientAgricultural, 'Usina Rural Demonstrativa', '2025-04-01', '2025-04-15').lastInsertRowid);
+  const residence = Number(insertPlant.run(clientResidential, 'Residência Demonstrativa', addDays(today, -75), addDays(today, -65)).lastInsertRowid);
+  const workshop = Number(insertPlant.run(clientResidential, 'Oficina Demonstrativa', addDays(today, -55), null).lastInsertRowid);
+  const acaiShop = Number(insertPlant.run(clientCommercial, 'Açaíteria Demonstrativa', addDays(today, -60), addDays(today, -45)).lastInsertRowid);
+  const warehouse = Number(insertPlant.run(clientCommercial, 'Depósito Demonstrativo', addDays(today, -40), null).lastInsertRowid);
+  const farm = Number(insertPlant.run(clientAgricultural, 'Usina Rural Demonstrativa', addDays(today, -50), addDays(today, -35)).lastInsertRowid);
 
   const insertInverter = db.prepare(`
     INSERT INTO inverters (
@@ -146,7 +157,7 @@ const seed = db.transaction(() => {
   growattDaily.forEach((actual, index) => {
     insertReading.run(
       residenceGrowatt,
-      `2025-01-${21 + index}`,
+      addDays(today, -64 + index),
       `Dia ${index + 1}`,
       28.5,
       actual,
@@ -154,20 +165,20 @@ const seed = db.transaction(() => {
     );
   });
 
-  insertReading.run(residenceGrowatt, '2025-07-20', '6 Meses', 5130, 4488, 'Primeiro marco semestral demonstrativo.');
-  insertReading.run(residenceGrowatt, '2026-01-20', '1 Ano', 10260, 9301, 'Marco anual demonstrativo.');
+  insertReading.run(residenceGrowatt, addDays(today, -60), '6 Meses', 5130, 4488, 'Primeiro marco semestral demonstrativo.');
+  insertReading.run(residenceGrowatt, addDays(today, 90), '1 Ano', 10260, 9301, 'Marco anual demonstrativo.');
 
-  insertReading.run(residenceSolis, '2025-01-21', 'Dia 1', 11.4, 12.1, 'Geração dentro da faixa normal.');
-  insertReading.run(residenceSolis, '2025-01-22', 'Dia 2', 11.4, 8.7, 'Possível sombreamento matinal.');
-  insertReading.run(residenceSolis, '2025-01-23', 'Dia 3', 11.4, 6.2, 'Equipamento precisa de acompanhamento.');
+  insertReading.run(residenceSolis, addDays(today, -44), 'Dia 1', 11.4, 12.1, 'Geração dentro da faixa normal.');
+  insertReading.run(residenceSolis, addDays(today, -43), 'Dia 2', 11.4, 8.7, 'Possível sombreamento matinal.');
+  insertReading.run(residenceSolis, addDays(today, -42), 'Dia 3', 11.4, 6.2, 'Equipamento precisa de acompanhamento.');
 
-  insertReading.run(acaiGoodwe, '2025-03-11', 'Dia 1', 19.76, 18.9, 'Primeira leitura da usina comercial.');
-  insertReading.run(acaiGoodwe, '2025-03-12', 'Dia 2', 19.76, 17.1, 'Desempenho satisfatório.');
-  insertReading.run(acaiGoodwe, '2025-03-13', 'Dia 3', 19.76, 16.2, 'Céu parcialmente nublado.');
+  insertReading.run(acaiGoodwe, addDays(today, -44), 'Dia 1', 19.76, 18.9, 'Primeira leitura da usina comercial.');
+  insertReading.run(acaiGoodwe, addDays(today, -43), 'Dia 2', 19.76, 17.1, 'Desempenho satisfatório.');
+  insertReading.run(acaiGoodwe, addDays(today, -42), 'Dia 3', 19.76, 16.2, 'Céu parcialmente nublado.');
 
-  insertReading.run(farmSungrow, '2025-04-16', 'Dia 1', 91.2, 88.4, 'Usina rural em operação normal.');
-  insertReading.run(farmSungrow, '2025-04-17', 'Dia 2', 91.2, 76.5, 'Perda moderada observada.');
-  insertReading.run(farmGrowatt, '2025-04-16', 'Dia 1', 114, 119.4, 'Desempenho acima da estimativa.');
+  insertReading.run(farmSungrow, addDays(today, -34), 'Dia 1', 91.2, 88.4, 'Usina rural em operação normal.');
+  insertReading.run(farmSungrow, addDays(today, -33), 'Dia 2', 91.2, 76.5, 'Perda moderada observada.');
+  insertReading.run(farmGrowatt, addDays(today, -34), 'Dia 1', 114, 119.4, 'Desempenho acima da estimativa.');
 
   const additionalClients = [
     { name: 'Marina de Souza Almeida', documentType: 'CPF', documentNumber: '16899535009', plant: 'Casa de Praia', inverter: ['Deye', 'SUN-8K-G05', 'DEMO-MS-101', 8], state: 'awaiting_inspection' },
@@ -197,13 +208,13 @@ const seed = db.transaction(() => {
         ? 'installed'
         : 'planned';
     const activationDate = client.state === 'future_schedule'
-      ? '2026-12-08'
+      ? addDays(today, 7)
       : null;
 
     const plantId = Number(insertPlant.run(
       clientId,
       client.plant,
-      '2026-11-15',
+      addDays(today, -25),
       activationDate
     ).lastInsertRowid);
 
